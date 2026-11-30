@@ -42,7 +42,7 @@ module.exports = {
 • \`${prefix}info\` - Información del bot
 • \`${prefix}owner\` - Contacto del creador
 • \`${prefix}estado\` - Estado del bot
-
+• \`${prefix}donar\` - Apoyanos❤️
 
   👑 *Panel de Administración:*
 • \`${prefix}ownermenu\` (o \`${prefix}panel\`) - Abre el menú de Owner

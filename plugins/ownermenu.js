@@ -5,86 +5,65 @@ const fs = require('fs');
 const path = require('path');
 const { isOwner } = require('../owners');
 
-// Función exacta basada en tu enable.js para leer los estados de la base de datos
-function getConfigStatus(chatId) {
-    try {
-        let chat = global.db && global.db.chats && global.db.chats[chatId] ? global.db.chats[chatId] : {};
-        return {
-            bienvenida: chat.welcome ?? false, // En tu enable.js se guarda como chat.welcome
-            antilink: chat.antilink ?? false,   // En tu enable.js se guarda como chat.antilink
-        };
-    } catch (e) {
-        return { bienvenida: false, antilink: false };
-    }
+function toDigits(val = '') {
+    return String(val).split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
 }
 
-// Función auxiliar para verificar si un usuario es administrador del grupo
-async function isAdmin(sock, chatId, userJid) {
-    try {
-        if (!chatId.endsWith('@g.us')) return false;
-        let groupMetadata = await sock.groupMetadata(chatId);
-        let participants = groupMetadata.participants || [];
-        let userParticipant = participants.find(p => p.id === userJid);
-        return userParticipant && (userParticipant.admin === 'admin' || userParticipant.admin === 'superadmin');
-    } catch (e) {
-        return false;
-    }
+function isBotLinked(senderDigits, sock) {
+    if (!senderDigits) return false;
+    const botId = toDigits(sock?.user?.id);
+    const botLid = toDigits(sock?.user?.lid);
+    return Boolean((botId && senderDigits === botId) || (botLid && senderDigits === botLid));
 }
 
 module.exports = {
     name: 'ownermenu',
-    description: 'Menú de administración para el creador y administradores del grupo',
+    description: 'Panel de control exclusivo para el propietario del bot',
     help: ['ownermenu', 'panel', 'menuowner'],
     command: ['ownermenu', 'panel', 'menuowner'],
-    run: async (sock, sender, m, args) => {
-        let userJid = m.sender || sender;
-        let chatId = m.chat || m;
 
-        // Validaciones de permisos (Owner o Admin del grupo)
-        let isUserOwner = isOwner(userJid, sock);
-        let isUserAdmin = false;
+    run: async (sock, sender, m, args, extra) => {
+        const userJid = m?.sender || sender || m?.key?.participant || m?.key?.remoteJid || '';
+        const chatId = m?.chat || (typeof m === 'string' ? m : m?.key?.remoteJid);
+        if (!chatId) return;
+
+        const senderDigits = toDigits(userJid);
+        const isUserOwner =
+            Boolean(extra?.isOwner) ||
+            isOwner(userJid, sock) ||
+            isBotLinked(senderDigits, sock);
+
         if (!isUserOwner) {
-            isUserAdmin = await isAdmin(sock, chatId, userJid);
-        }
-
-        if (!isUserOwner && !isUserAdmin) {
-            await sock.sendMessage(chatId, { 
-                text: '⚠️ *¡Acceso denegado!* Este menú es de uso exclusivo para los administradores del grupo y el propietario del bot.' 
-            }, { quoted: m });
-            return;
+            return sock.sendMessage(
+                chatId,
+                {
+                    text: '⚠️ *¡Acceso denegado!* Este panel es de uso exclusivo para el propietario de *DARK-BOTv2026*.\n\n💡 _Si eres admin de este grupo, usa *.grupomenu* para ver las opciones de grupo._'
+                },
+                { quoted: m }
+            );
         }
 
         const prefix = '.';
-        
-        // Estado del modo global del bot
-        const isSelf = global.opts && global.opts.self;
+        const isSelf = Boolean(global.opts && global.opts.self);
         const estadoModoTexto = isSelf ? '🔒 Privado (Solo Owner)' : '🌐 Público';
         const publicIcon = !isSelf ? '🟢' : '🔴';
         const privateIcon = isSelf ? '🟢' : '🔴';
 
-        // Obtenemos los estados actuales directamente de global.db.chats
-        const status = getConfigStatus(chatId);
+        const invokedBy = m?.pushName || (senderDigits || 'Owner');
 
-        // Iconos dinámicos en tiempo real para bienvenida y antilink
-        const bienvenidaIcon = status.bienvenida ? '🟢' : '🔴';
-        const antilinkIcon = status.antilink ? '🟢' : '🔴';
-
-        let invokedBy = m.pushName || (userJid ? userJid.split('@')[0] : 'Usuario');
-        let rolText = isUserOwner ? 'Owner (Acceso Absoluto)' : 'Administrador de Grupo';
-
-        let ownerMenuText = `
+        const ownerMenuText = `
 *╭━━❍  𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ  ❍━━╮*
 *┃ ╭━━━━━━━━━━━━━━━━╮*
 *┃ ┃ ╭┈────────────╮*
 *┃ ┃ │❍𝐏𝐀𝐍𝐄𝐋 𝐃𝐄 𝐂𝐎𝐍𝐓𝐑𝐎𝐋❍*
 *┃ ┃ ╰┈────────────╯*
 *┃ ┃ ╰━━━━━━━━━━━━━━━━╯*
-*┣▢ 👑 𝐁𝐈𝐄𝐍𝐕𝐄𝐍𝐈𝐃Ο, ${invokedBy.toUpperCase()}*•
+*┣▢ 👑 𝐁𝐈𝐄𝐍𝐕𝐄𝐍𝐈𝐃𝐎, ${String(invokedBy).toUpperCase()}*•
 *┃╭━━━━━━━━━━━━━━━━╾•*
-*┃┃  ❍ ⚡ PANEL DE GESTIÓN ❍*
+*┃┃  ❍ ⚡ PANEL DEL OWNER ❍*
 *┃┣━━━━━━━━━━━━━━━━╾•*
 *┃┃ ⋄ ESTADO GLOBAL: ${estadoModoTexto}*
-*┃┃ ⋄ ROL: ${rolText}*
+*┃┃ ⋄ ROL: Owner (Acceso Absoluto)*
 *┃╰━━━━━━━━━━━━━━━━╾•*
 *╰━━━╼ 𝕮ᐃ⃟𝖗𝖑𝖔𝖘-⃫⍉𝕱𝕮ꤲ ╾━━━╯*
 *╭────────────────────╮*
@@ -93,25 +72,27 @@ module.exports = {
 • ${privateIcon} \`${prefix}private\` ➔ Cambiar a Privado
 • ⚙️ \`${prefix}modo\` ➔ Estado general
 • 🔄 \`${prefix}restart\` ➔ Reiniciar bot
-• 🔄 PARA ACTUALIZAR MANUALMENTE ESCRIBE \`git pull\` DENTRO DE LA CARPETA DEL BOT EN TERMUX
 
-⚙️ *Gestión de Grupos y Seguridad:*
-• ${bienvenidaIcon} \`${prefix}enable / disable bienvenida\`
-• ${antilinkIcon} \`${prefix}enable / disable antilink\`
+📌 *Configuración de grupos:*
+• 🛡️ \`${prefix}grupomenu\` ➔ Panel de grupos
 *╰────────────────────╯*
 > _Utiliza estas herramientas con precaución para administrar el núcleo de DARK-BOTv2026._
 `.trim();
 
-        let imagePath = path.join(__dirname, '../galería/darkbot3.jpg');
+        const imagePath = path.join(__dirname, '../galería/darkbot3.jpg');
+        const quoteOpt = m?.key ? { quoted: m } : {};
 
         if (fs.existsSync(imagePath)) {
-            await sock.sendMessage(chatId, { 
-                image: fs.readFileSync(imagePath), 
-                caption: ownerMenuText, 
-                quoted: m 
-            });
+            await sock.sendMessage(
+                chatId,
+                {
+                    image: fs.readFileSync(imagePath),
+                    caption: ownerMenuText
+                },
+                quoteOpt
+            );
         } else {
-            await sock.sendMessage(chatId, { text: ownerMenuText }, { quoted: m });
+            await sock.sendMessage(chatId, { text: ownerMenuText }, quoteOpt);
         }
     }
 };

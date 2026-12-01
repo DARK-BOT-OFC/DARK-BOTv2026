@@ -129,7 +129,10 @@ Funciones
 ~~~
 ~~~bash
 
-Gracias por darle vida a ༒𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ en sus chats. Les deseo lo mejor en todo lo que se propongan, muchos éxitos y que cada proyecto o comunidad que administren siga creciendo con fuerza.
+Gracias por darle vida a ༒𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ en sus chats. Les deseo lo mejor en todo lo que se
+ propongan, muchos éxitos y que cada proyecto
+ o comunidad que administren siga creciendo
+ con fuerza.
 — 𝕮𝖆𝖗𝖑𝖔𝖘-𝖔𝖋𝖈
 
 ~~~

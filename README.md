@@ -100,12 +100,12 @@ CODIGOS PARA INSTALAR DEBEN DE SEGUIR LOS CODIGOS UNO POR UNO. NO TODOS A LA VEZ
 ┃┃  ⋄ ESTRUCTURA:
 ┃┃ ❍ index.js -> main.js -> plugins/ ❍
 ┃┃ ❍ owners.js + database.js  ❍
-┃┃ ❍ Recursos en galería/ y menu2.jpg ❍
+┃┃ ❍ Recursos en galería ❍
 ┃┃  ⋄ FUNCIONES Y PANELES:
 ┃┃ ❍ ownermenu / menugrupo  ❍
 ┃┃ ❍ antilink / bienvenida / grupo ❍
 ┃┃ ❍ promote / demote / kick / link ❍
-┃┃ ❍ infogrupo (foto de grupo) ❍
+┃┃ ❍ infogrupo ❍
 ┃┣━━━━━━━━━━━━━━━━╾•
 ┃┃ ⋄ 𝕮𝖆𝖗𝖑𝖔𝖘-𝖔𝖋𝖈
 ┃┃ ⋄ 𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ 2026

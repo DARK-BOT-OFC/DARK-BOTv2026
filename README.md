@@ -91,45 +91,36 @@ CODIGOS PARA INSTALAR DEBEN DE SEGUIR LOS CODIGOS UNO POR UNO. NO TODOS A LA VEZ
 ❖
 
 ~~~bash
-*╭━━❍𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ❍━━╮
-
-*┃ ┃ │❍  ACTUALIZACIÓN v2026 ❍*
-
-*┃╭━━━━━━━━━━━━━━━━╾•*
-
-*┃┃  ⋄ BASE Y CONEXIÓN:
-
-*┃┃ ❍ Node.js + Baileys MD   ❍*
-
-*┃┃ ❍ Emparejamiento rápido  ❍*
-
-*┃┃  ⋄ ESTRUCTURA:
-
-*┃┃ ❍ index.js / main.js / handler.js ❍*
-
-*┃┃ ❍ Recursos en galería/  ❍*
-
-*┃┣━━━━━━━━━━━━━━━━╾•*
-
-*┃┃ ⋄ 𝕮𝖆𝖗𝖑𝖔𝖘-𝖔𝖋𝖈*
-
-*┃┃ ⋄ 𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ 2026
-
-*┃╰━━━━━━━━━━━━━━━━╾•*
-
-*╰━━━╼𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ╾━━━╯*
+╭━━❍𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ❍━━╮
+┃ ┃ │❍  ACTUALIZACIÓN v2026 ❍
+┃╭━━━━━━━━━━━━━━━━╾•
+┃┃  ⋄ BASE Y CONEXIÓN:
+┃┃ ❍ Node.js + Baileys MD   ❍
+┃┃ ❍ Emparejamiento rápido  ❍
+┃┃  ⋄ ESTRUCTURA:
+┃┃ ❍ index.js -> main.js -> plugins/ ❍
+┃┃ ❍ owners.js + database.js  ❍
+┃┃ ❍ Recursos en galería/ y menu2.jpg ❍
+┃┃  ⋄ FUNCIONES Y PANELES:
+┃┃ ❍ ownermenu / menugrupo  ❍
+┃┃ ❍ antilink / bienvenida / grupo ❍
+┃┃ ❍ promote / demote / kick / link ❍
+┃┃ ❍ infogrupo (foto de grupo) ❍
+┃┣━━━━━━━━━━━━━━━━╾•
+┃┃ ⋄ 𝕮𝖆𝖗𝖑𝖔𝖘-𝖔𝖋𝖈
+┃┃ ⋄ 𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ 2026
+┃╰━━━━━━━━━━━━━━━━╾•
+╰━━━╼𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ╾━━━╯
 ~~~
 
 ❖
 
 ◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇
 
-`FUNCIONES🦾`
-~~~bash
-- Moderación de grupos (antilink, bienvenidas y control)
+- Moderación de grupos (antilink, bienvenidas, promote/demote, kick, grupo abrir/cerrar, infogrupo, link y menugrupo)
 - Stickers (s, autosticker y sa)
 - Descargas multimedia (play)
 - Chatbot y comandos modulares en plugins/
-- Gestión con database.js y apis.js
+- Gestión con database.js, apis.js y panel ownermenu
 ❗❗
 ~~~

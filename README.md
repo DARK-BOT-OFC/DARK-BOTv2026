@@ -116,6 +116,8 @@ CODIGOS PARA INSTALAR DEBEN DE SEGUIR LOS CODIGOS UNO POR UNO. NO TODOS A LA VEZ
 ❖
 
 ◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇◆◇
+~~~bash
+Funciones
 
 - Moderación de grupos (antilink, bienvenidas, promote/demote, kick, grupo abrir/cerrar, infogrupo, link y menugrupo)
 - Stickers (s, autosticker y sa)
@@ -123,4 +125,11 @@ CODIGOS PARA INSTALAR DEBEN DE SEGUIR LOS CODIGOS UNO POR UNO. NO TODOS A LA VEZ
 - Chatbot y comandos modulares en plugins/
 - Gestión con database.js, apis.js y panel ownermenu
 ❗❗
+
+~~~
+~~~bash
+
+Gracias por darle vida a ༒𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ en sus chats. Les deseo lo mejor en todo lo que se propongan, muchos éxitos y que cada proyecto o comunidad que administren siga creciendo con fuerza.
+— 𝕮ᐃ⃟𝖗𝖑𝖔𝖘-⃫⍉𝕱𝕮ꤲ
+
 ~~~

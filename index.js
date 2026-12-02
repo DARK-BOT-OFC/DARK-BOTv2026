@@ -3,6 +3,8 @@
 //          Enterprise Core / Carlos-ofc
 // ==========================================
 
+const fs = require('fs');
+const path = require('path');
 const { exec } = require('child_process');
 const { registerProcessErrorHandlers } = require('./errorNotifier');
 const startBot = require('./main');
@@ -75,9 +77,9 @@ function showBanner() {
   console.log(`${sep}`);
 }
 
-function runGit(cmd) {
+function runCmd(cmd) {
   return new Promise((resolve, reject) => {
-    exec(cmd, { cwd: process.cwd() }, (err, stdout, stderr) => {
+    exec(cmd, { cwd: process.cwd(), maxBuffer: 1024 * 1024 * 5 }, (err, stdout, stderr) => {
       if (err) return reject(err);
       resolve({ stdout: stdout.trim(), stderr: stderr.trim() });
     });
@@ -90,15 +92,43 @@ async function checkForUpdates() {
   if (isCheckingUpdate) return;
   isCheckingUpdate = true;
 
+  const hasGitDir = fs.existsSync(path.join(process.cwd(), '.git'));
+  if (!hasGitDir) {
+    isCheckingUpdate = false;
+    return;
+  }
+
   try {
-    await runGit('git fetch origin main');
-    const { stdout: localHash } = await runGit('git rev-parse HEAD');
-    const { stdout: remoteHash } = await runGit('git rev-parse origin/main');
+    await runCmd('git fetch origin main');
+    const { stdout: localHash } = await runCmd('git rev-parse HEAD');
+    const { stdout: remoteHash } = await runCmd('git rev-parse origin/main');
 
     if (localHash && remoteHash && localHash !== remoteHash) {
       console.log(`\n${YELLOW}${BOLD}🔄 [AUTO-UPDATE] Nueva versión detectada en origin/main. Aplicando cambios...${RESET}`);
-      await runGit('git pull origin main');
-      console.log(`${GREEN}${BOLD}✅ [AUTO-UPDATE] Cambios descargados. vuelve a introducir NODE INDEX para iniciar...${RESET}`);
+      await runCmd('git pull origin main');
+
+      const { stdout: changedFiles } = await runCmd(`git diff --name-only ${localHash} HEAD`);
+      const packageChanged = changedFiles
+        .split('\n')
+        .map((f) => f.trim())
+        .includes('package.json');
+
+      if (packageChanged) {
+        const pkgPath = path.join(process.cwd(), 'package.json');
+        const updatedPkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+        const baileysSpec = updatedPkg.dependencies && updatedPkg.dependencies['@whiskeysockets/baileys'];
+
+        if (baileysSpec) {
+          const cleanVersion = String(baileysSpec).replace(/^[\^~]/, '');
+          console.log(`${YELLOW}${BOLD}📦 [AUTO-UPDATE] Instalando @whiskeysockets/baileys@${cleanVersion}...${RESET}`);
+          await runCmd(`npm install @whiskeysockets/baileys@${cleanVersion} --save-exact --allow-git=all`);
+        } else {
+          console.log(`${YELLOW}${BOLD}📦 [AUTO-UPDATE] package.json actualizado. Sincronizando dependencias...${RESET}`);
+          await runCmd('npm install --allow-git=all');
+        }
+      }
+
+      console.log(`${GREEN}${BOLD}✅ [AUTO-UPDATE] Cambios aplicados. coloca "node index"...${RESET}`);
       process.exit(0);
     }
   } catch (err) {

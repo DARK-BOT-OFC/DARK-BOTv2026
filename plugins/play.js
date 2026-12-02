@@ -1,12 +1,34 @@
 const fs = require('fs');
 const path = require('path');
-const yts = require('yt-search');
 const { exec } = require('child_process');
 const util = require('util');
 const execAsync = util.promisify(exec);
 
 global.db = global.db || { data: { users: {} } };
 global.playCache = global.playCache || {};
+
+async function buscarYouTube(query) {
+    const safeQuery = query.replace(/"/g, '\\"');
+    const cmd = `yt-dlp --dump-single-json --no-warnings --flat-playlist "ytsearch5:${safeQuery}"`;
+    const { stdout } = await execAsync(cmd, { maxBuffer: 1024 * 1024 * 10 });
+    const parsed = JSON.parse(stdout);
+    const entries = Array.isArray(parsed?.entries) ? parsed.entries : [];
+
+    return entries
+        .filter(item => item && (item.id || item.url))
+        .map(item => {
+            const videoId = item.id || '';
+            const videoUrl = item.webpage_url || item.url || `https://www.youtube.com/watch?v=${videoId}`;
+            const thumbs = Array.isArray(item.thumbnails) ? item.thumbnails : [];
+            const thumbnail = thumbs.length ? thumbs[thumbs.length - 1].url : (item.thumbnail || '');
+            return {
+                videoId,
+                title: item.title || 'Sin título',
+                url: videoUrl,
+                thumbnail
+            };
+        });
+}
 
 module.exports = {
     command: ['play', 'play1', 'play2', 'play.1', 'play.2'],
@@ -101,7 +123,7 @@ module.exports = {
                 return;
             }
 
-            // PASO A: Búsqueda local con yt-search
+            // PASO A: Búsqueda local con yt-dlp
             if (!text) {
                 return await sock.sendMessage(jid, { 
                     text: `[❗𝐈𝐍𝐅𝐎❗] Por favor, ingresa el texto a buscar.\n\n*Ejemplo:* \`.play canserbero maquiavélico\`` 
@@ -110,8 +132,7 @@ module.exports = {
 
             await sock.sendMessage(jid, { text: `*_⏳ Buscando en YouTube..._*` }, { quoted: m });
 
-            const searchResult = await yts(text);
-            const videos = searchResult?.videos;
+            const videos = await buscarYouTube(text);
 
             if (!videos || videos.length === 0) {
                 return await sock.sendMessage(jid, { 

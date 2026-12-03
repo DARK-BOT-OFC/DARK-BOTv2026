@@ -6,7 +6,6 @@ const PhoneNumber = require('awesome-phonenumber');
 const handler = require('./handler');
 const { isOwner } = require('./owners.js');
 const { detectNationAndRegion } = require('./lib/regiones');
-const { setNotifierSocket, notifyOwnerError } = require('./errorNotifier');
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const question = (text) => new Promise((resolve) => rl.question(text, resolve));
@@ -102,20 +101,63 @@ function getMessageDescription(m) {
 
     if (text) return text;
     if (msgType === 'stickerMessage' || msg.stickerMessage) return '[📦 STICKER]';
-    if (msgType === 'audioMessage' || msg.audioMessage || msgType === 'pttMessage' || msg.pttMessage) {
+    if (msgType === 'audioMessage' || msg.audioMessage || msg.pttMessage) {
         const isVoice = msg.audioMessage?.ptt || msg.pttMessage;
         return isVoice ? '[🎤 NOTA DE VOZ / AUDIO]' : '[🎵 AUDIO]';
     }
     if (msgType === 'imageMessage' || msg.imageMessage) return '[📷 IMAGEN]';
     if (msgType === 'videoMessage' || msg.videoMessage) return '[🎥 VIDEO]';
     if (msgType === 'documentMessage' || msg.documentMessage) return '[📄 DOCUMENTO]';
-    if (msgType === 'contactMessage' || msg.contactMessage || msg.contactsArrayMessage || msg.contactsArrayMessage) {
+    if (msgType === 'contactMessage' || msg.contactMessage || msg.contactsArrayMessage) {
         return '[👤 CONTACTO]';
     }
-    if (msgType === 'locationMessage' || msg.locationMessage || msg.liveLocationMessage || msg.liveLocationMessage) {
+    if (msgType === 'locationMessage' || msg.locationMessage || msg.liveLocationMessage) {
         return '[📍 UBICACIÓN]';
     }
     return msgType ? `[MEDIA: ${msgType}]` : '[SIN CONTENIDO]';
+}
+
+function validarNumeroVinculacion(rawInput) {
+    const texto = String(rawInput ?? '').trim();
+
+    if (!texto) {
+        return { valido: false, motivo: 'No escribiste ningún número.' };
+    }
+
+    if (/[^0-9]/.test(texto)) {
+        return {
+            valido: false,
+            motivo: 'Ingresaste letras, espacios o caracteres no permitidos (solo se aceptan dígitos del 0 al 9, sin + ni guiones).'
+        };
+    }
+
+    if (texto.length < 10) {
+        return {
+            valido: false,
+            motivo: `El número es muy corto (${texto.length} dígitos). Debe tener al menos 10 dígitos con código de país.`
+        };
+    }
+
+    if (texto.length > 15) {
+        return {
+            valido: false,
+            motivo: `Tiene caracteres/dígitos de más (${texto.length} dígitos). El máximo permitido es 15.`
+        };
+    }
+
+    try {
+        const pn = PhoneNumber('+' + texto);
+        if (typeof pn.isValid === 'function' && !pn.isValid()) {
+            return {
+                valido: false,
+                motivo: 'El número no corresponde a un formato telefónico válido (revisa el código de país y el número).'
+            };
+        }
+    } catch {
+        // Si awesome-phonenumber falla internamente, validamos con longitud y dígitos ya comprobados
+    }
+
+    return { valido: true, numero: texto };
 }
 
 async function startBot() {
@@ -129,12 +171,33 @@ async function startBot() {
         printQRInTerminal: false
     });
 
-    setNotifierSocket(sock);
-
     if (!sock.authState.creds.registered) {
         console.log('\n[DARK-BOTv2026] Dispositivo no vinculado.');
-        let phoneNumber = await question('Introduce tu número de WhatsApp (ej: 58412xxxxxxx): ');
-        phoneNumber = phoneNumber.replace(/[^0-9]/g, '');
+        const maxIntentos = 3;
+        let intentos = 0;
+        let phoneNumber = null;
+
+        while (intentos < maxIntentos) {
+            const rawPhone = await question('Introduce tu número de WhatsApp (ej: 58412xxxxxxx): ');
+            const validacion = validarNumeroVinculacion(rawPhone);
+
+            if (validacion.valido) {
+                phoneNumber = validacion.numero;
+                break;
+            }
+
+            intentos += 1;
+            const restantes = maxIntentos - intentos;
+            console.log(`\n❌ [DARK-BOTv2026] Número inválido: ${validacion.motivo}`);
+
+            if (restantes > 0) {
+                console.log(`⚠️ Intento ${intentos} de ${maxIntentos}. Te ${restantes === 1 ? 'queda 1 oportunidad' : `quedan ${restantes} oportunidades`} para ingresar un número compatible.\n`);
+            } else {
+                console.log(`🛑 [DARK-BOTv2026] Alcanzaste el límite de ${maxIntentos} intentos con números inválidos. Reinicia el bot para intentar de nuevo.\n`);
+                process.exit(1);
+            }
+        }
+
         let formattedPairingNumber = '+' + phoneNumber;
         try {
             formattedPairingNumber = PhoneNumber('+' + phoneNumber).getNumber('international') || ('+' + phoneNumber);
@@ -152,7 +215,6 @@ async function startBot() {
                 console.log('Ingresa este código en WhatsApp > Dispositivos vinculados.');
             } catch (err) {
                 console.error('[DARK-BOTv2026] Error al generar código:', err);
-                await notifyOwnerError('main/requestPairingCode', err);
             }
         }, 3000);
     }
@@ -163,7 +225,6 @@ async function startBot() {
         const { connection, lastDisconnect } = update;
 
         if (connection === 'open') {
-            setNotifierSocket(sock);
             console.log('\n========================================');
             console.log('  🚀 DARK-BOTv2026 CONECTADO Y ACTIVO  ');
             console.log('  OPERATOR: Carlos-ofc                  ');
@@ -248,7 +309,6 @@ async function startBot() {
 
         } catch (error) {
             console.error('[DARK-BOTv2026] Error en el handler de mensajes:', error);
-            await notifyOwnerError('main/messages.upsert', error);
         }
     });
 }

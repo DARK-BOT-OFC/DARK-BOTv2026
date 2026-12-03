@@ -67,13 +67,19 @@ module.exports = {
 
                 let command = '';
                 if (isVideo) {
-                    // Usamos un selector de formato universal y seguro para videos
-                    command = `yt-dlp -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4] / b" --merge-output-format mp4 -o "${outputPath}.mp4" "${cached.url}"`;
+                    const rawVideoPath = `${outputPath}_raw.mp4`;
+                    const finalVideoPath = `${outputPath}.mp4`;
+                    command = `yt-dlp -f "bv*[vcodec^=avc1][ext=mp4]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b" --merge-output-format mp4 -o "${rawVideoPath}" "${cached.url}" && ffmpeg -y -i "${rawVideoPath}" -c:v libx264 -preset veryfast -crf 24 -c:a aac -b:a 128k -movflags +faststart "${finalVideoPath}"`;
                 } else {
                     command = `yt-dlp -x --audio-format m4a --audio-quality 0 -o "${outputPath}.%(ext)s" "${cached.url}"`;
                 }
 
                 await execAsync(command);
+
+                const rawCleanup = path.join(tmpDir, `${outputFileName}_raw.mp4`);
+                if (fs.existsSync(rawCleanup)) {
+                    try { fs.unlinkSync(rawCleanup); } catch (err) {}
+                }
 
                 let finalFile = '';
                 if (isVideo) {
@@ -81,7 +87,7 @@ module.exports = {
                         finalFile = `${outputPath}.mp4`;
                     } else {
                         const files = fs.readdirSync(tmpDir);
-                        const found = files.find(f => f.startsWith(outputFileName) && f.endsWith('.mp4'));
+                        const found = files.find(f => f.startsWith(outputFileName) && !f.endsWith('_raw.mp4') && f.endsWith('.mp4'));
                         if (found) finalFile = path.join(tmpDir, found);
                     }
                 } else {

@@ -1,3 +1,5 @@
+const PhoneNumber = require('awesome-phonenumber');
+
 function normalizarJid(jid = '') {
     return String(jid || '')
         .replace(/:\d+@/, '@')
@@ -10,6 +12,89 @@ function extraerDigitos(jid = '') {
         .split('@')[0]
         .split(':')[0]
         .replace(/[^0-9]/g, '');
+}
+
+function formatearTelefono(digits) {
+    const clean = extraerDigitos(digits);
+    if (!clean) return null;
+    if (clean.length >= 7 && clean.length <= 15) {
+        try {
+            const intl = PhoneNumber('+' + clean).getNumber('international');
+            return intl || ('+' + clean);
+        } catch {
+            return '+' + clean;
+        }
+    }
+    return '+' + clean;
+}
+
+async function resolverTelefonoParticipante(p, participantes, sock) {
+    const candidatosDirectos = [p?.jid, p?.phoneNumber, p?.id].filter(Boolean);
+    const jidTel = candidatosDirectos.find((c) => !String(c).endsWith('@lid') && !String(c).endsWith('@g.us'));
+
+    if (jidTel) {
+        const form = formatearTelefono(jidTel);
+        if (form) return { valor: form, esReal: true };
+    }
+
+    const lidDigits = extraerDigitos(p?.lid || (String(p?.id || '').endsWith('@lid') ? p?.id : ''));
+
+    // Buscar si algún otro participante comparte el mismo LID pero trae número/JID telefónico
+    if (lidDigits && Array.isArray(participantes)) {
+        for (const otro of participantes) {
+            const otroLid = extraerDigitos(otro?.lid || (String(otro?.id || '').endsWith('@lid') ? otro?.id : ''));
+            if (otroLid && otroLid === lidDigits) {
+                const otroTelCandidato = [otro?.jid, otro?.phoneNumber, otro?.id].find(
+                    (c) => c && !String(c).endsWith('@lid') && !String(c).endsWith('@g.us')
+                );
+                if (otroTelCandidato) {
+                    const form = formatearTelefono(otroTelCandidato);
+                    if (form) return { valor: form, esReal: true };
+                }
+            }
+        }
+    }
+
+    // Consultar mapeo interno de LID si Baileys lo expone
+    if (lidDigits && sock?.signalRepository?.lidMapping) {
+        try {
+            const lidJid = `${lidDigits}@lid`;
+            const mapped =
+                (typeof sock.signalRepository.lidMapping.getPNForLID === 'function' &&
+                    (await sock.signalRepository.lidMapping.getPNForLID(lidJid))) ||
+                (typeof sock.signalRepository.lidMapping.getPhoneNumber === 'function' &&
+                    (await sock.signalRepository.lidMapping.getPhoneNumber(lidJid)));
+            if (mapped) {
+                const form = formatearTelefono(mapped);
+                if (form) return { valor: form, esReal: true };
+            }
+        } catch {}
+    }
+
+    return {
+        valor: lidDigits ? `ID oculto (${lidDigits})` : 'No disponible',
+        esReal: false
+    };
+}
+
+async function obtenerAdminsGrupo(groupMeta, sock) {
+    const participantes = Array.isArray(groupMeta?.participants) ? groupMeta.participants : [];
+    const admins = [];
+    const vistos = new Set();
+
+    for (const p of participantes) {
+        if (p?.admin === 'admin' || p?.admin === 'superadmin') {
+            const info = await resolverTelefonoParticipante(p, participantes, sock);
+            const claveUnica = `${info.esReal ? extraerDigitos(info.valor) : info.valor}`;
+            if (!vistos.has(claveUnica)) {
+                vistos.add(claveUnica);
+                const rol = p?.admin === 'superadmin' ? ' — _Creador_' : '';
+                admins.push(`   • ${info.valor}${rol}`);
+            }
+        }
+    }
+
+    return admins;
 }
 
 function revisarSiBotEsAdmin(groupMeta, sock) {
@@ -78,6 +163,8 @@ module.exports = {
 
                 const esAdmin = revisarSiBotEsAdmin(meta, sock);
                 const nombreGrupo = meta?.subject || 'Grupo sin nombre';
+                const admins = await obtenerAdminsGrupo(meta, sock);
+                const adminsBloque = admins.length ? `\n${admins.join('\n')}` : ' _No detectado_';
 
                 if (!esAdmin) {
                     return sock.sendMessage(
@@ -85,11 +172,12 @@ module.exports = {
                         {
                             text:
                                 `🌑 *DARK-BOT // GRUPO ACTUAL*\n` +
-                                `════════════════════\n` +
+                                `════════════════════\n\n` +
                                 `*#1*\n` +
-                                `🛡️ *Admin:* ❌ *NO*\n` +
-                                `▸ *Nombre:* ${nombreGrupo}\n` +
-                                `▸ *Enlace:* _No disponible (el bot no es admin)_`
+                                `🛡️ *Admin:* ❌ *NO*\n\n` +
+                                `📌 *Nombre:* ${nombreGrupo}\n` +
+                                `👑 *Admins:*${adminsBloque}\n` +
+                                `🔗 *Link:* _No disponible (el bot no es admin)_`
                         },
                         { quoted: m }
                     );
@@ -103,11 +191,12 @@ module.exports = {
                     {
                         text:
                             `🌑 *DARK-BOT // GRUPO ACTUAL*\n` +
-                            `════════════════════\n` +
+                            `════════════════════\n\n` +
                             `*#1*\n` +
-                            `🛡️ *Admin:* ✅ *SÍ*\n` +
-                            `▸ *Nombre:* ${nombreGrupo}\n` +
-                            `▸ *Enlace:* ${link}`
+                            `🛡️ *Admin:* ✅ *SÍ*\n\n` +
+                            `📌 *Nombre:* ${nombreGrupo}\n` +
+                            `👑 *Admins:*${adminsBloque}\n` +
+                            `🔗 *Link:* ${link}`
                     },
                     { quoted: m }
                 );
@@ -131,15 +220,18 @@ module.exports = {
             for (const g of grupos) {
                 const esAdmin = revisarSiBotEsAdmin(g, sock);
                 const nombre = g.subject || g.id;
+                const admins = await obtenerAdminsGrupo(g, sock);
+                const adminsBloque = admins.length ? `\n${admins.join('\n')}` : ' _No detectado_';
                 const linkTexto = esAdmin
                     ? await obtenerLinkSeguro(sock, g.id)
                     : '_No disponible (el bot no es admin)_';
 
                 bloques.push(
                     `*#${indice}*\n` +
-                    `🛡️ *Admin:* ${esAdmin ? '✅ *SÍ*' : '❌ *NO*'}\n` +
-                    `▸ *Nombre:* ${nombre}\n` +
-                    `▸ *Link:* ${linkTexto}`
+                    `🛡️ *Admin:* ${esAdmin ? '✅ *SÍ*' : '❌ *NO*'}\n\n` +
+                    `📌 *Nombre:* ${nombre}\n` +
+                    `👑 *Admins:*${adminsBloque}\n` +
+                    `🔗 *Link:* ${linkTexto}`
                 );
                 indice += 1;
             }
@@ -147,8 +239,7 @@ module.exports = {
             const salida =
                 `🌑 *DARK-BOT // GRUPOS ACTIVOS*\n` +
                 `════════════════════\n` +
-                `📊 *Total:* ${grupos.length}  |  ✅ *Admin:* ${totalAdmins}  |  ❌ *Sin admin:* ${grupos.length - totalAdmins}\n` +
-                `────────────────────\n\n` +
+                `📊 *Total:* ${grupos.length}  |  ✅ *Admin:* ${totalAdmins}  |  ❌ *Sin admin:* ${grupos.length - totalAdmins}\n\n` +
                 `${bloques.join('\n\n────────────────────\n\n')}`;
 
             await sock.sendMessage(jid, { text: salida }, { quoted: m });

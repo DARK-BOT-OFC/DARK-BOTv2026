@@ -216,11 +216,25 @@ const handler = async (sock, chatUpdate) => {
 
         const senderNumber = m.sender.replace(/[^0-9]/g, '');
         const userIsOwner = isOwner(m.sender, sock);
+        const prefix = '.';
 
-        if (msg.key?.fromMe && !userIsOwner) return;
+        const previewText = (
+            m.text ||
+            m.caption ||
+            msg.message?.conversation ||
+            msg.message?.extendedTextMessage?.text ||
+            msg.message?.imageMessage?.caption ||
+            msg.message?.videoMessage?.caption ||
+            ''
+        ).trim();
+
+        const isPrefixedCommand = previewText.startsWith(prefix) && previewText.length > prefix.length;
+
+        // Permitir mensajes fromMe si es owner o si el usuario vinculado escribe un comando con prefijo
+        if (msg.key?.fromMe && !userIsOwner && !isPrefixedCommand) return;
 
         // Respetar modo privado (self = true) antes de procesar audios o listeners
-        if (global.opts?.self && !userIsOwner) return;
+        if (global.opts?.self && !userIsOwner && !isPrefixedCommand) return;
 
         global.db.chats = global.db.chats || {};
         if (!global.db.chats[m.chat]) {
@@ -237,12 +251,11 @@ const handler = async (sock, chatUpdate) => {
         if (chat.simi === undefined) chat.simi = false;
 
         const textMessage = m.text || m.caption || '';
-        const prefix = '.';
 
         // ==========================================
         // SISTEMA DE AUDIOS INTELIGENTE Y BLINDADO
         // ==========================================
-        if (!chat.isBanned && chat.audios && textMessage) {
+        if (!chat.isBanned && chat.audios && textMessage && !msg.key?.fromMe) {
             const rawText = textMessage.toLowerCase().trim();
             const textClean = rawText
                 .replace(/[\s\W_]+/g, '')
@@ -279,7 +292,7 @@ const handler = async (sock, chatUpdate) => {
         // ==========================================
         // EJECUTAR LISTENERS PASIVOS (COMO SIMI Y AUTOSTICKER)
         // ==========================================
-        if (!textMessage.startsWith(prefix) && !m.fromMe) {
+        if (!textMessage.startsWith(prefix) && !m.fromMe && !msg.key?.fromMe) {
             for (const plugin of passiveListeners) {
                 try {
                     await plugin.listener(sock, m, chat, userIsOwner);

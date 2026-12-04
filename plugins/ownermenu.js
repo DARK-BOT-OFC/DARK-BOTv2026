@@ -5,94 +5,62 @@ const fs = require('fs');
 const path = require('path');
 const { isOwner } = require('../owners');
 
-function toDigits(val = '') {
-    return String(val).split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
-}
-
-function isBotLinked(senderDigits, sock) {
-    if (!senderDigits) return false;
-    const botId = toDigits(sock?.user?.id);
-    const botLid = toDigits(sock?.user?.lid);
-    return Boolean((botId && senderDigits === botId) || (botLid && senderDigits === botLid));
-}
-
 module.exports = {
-    name: 'ownermenu',
-    description: 'Panel de control exclusivo para el propietario del bot',
-    help: ['ownermenu', 'panel', 'menuowner'],
-    command: ['ownermenu', 'panel', 'menuowner'],
-
-    run: async (sock, sender, m, args, extra) => {
-        const userJid = m?.sender || sender || m?.key?.participant || m?.key?.remoteJid || '';
-        const chatId = m?.chat || (typeof m === 'string' ? m : m?.key?.remoteJid);
-        if (!chatId) return;
-
-        const senderDigits = toDigits(userJid);
-        const isUserOwner =
-            Boolean(extra?.isOwner) ||
-            isOwner(userJid, sock) ||
-            isBotLinked(senderDigits, sock);
-
-        if (!isUserOwner) {
-            return sock.sendMessage(
-                chatId,
-                {
-                    text: '⚠️ *¡Acceso denegado!* Este panel es de uso exclusivo para el propietario de *DARK-BOTv2026*.\n\n💡 _Si eres admin de este grupo, usa *.grupomenu* para ver las opciones de grupo._'
-                },
-                { quoted: m }
-            );
-        }
-
+    name: 'menu',
+    description: 'Muestra el menú principal de comandos',
+    help: ['menu', 'help'],
+    run: async (sock, sender, m, args) => {
         const prefix = '.';
-        const isSelf = Boolean(global.opts && global.opts.self);
-        const estadoModoTexto = isSelf ? '🔒 Privado (Solo Owner)' : '🌐 Público';
-        const publicIcon = !isSelf ? '🟢' : '🔴';
-        const privateIcon = isSelf ? '🟢' : '🔴';
+        const estadoModo = global.opts && global.opts.self ? '🔒 Privado (Solo Owner)' : '🌐 Público';
+        
+        let userJid = m.sender || sender;
+        let soyYo = isOwner(userJid, sock);
+        
+        let username = soyYo ? 'Carlos (Owner)' : (sender || 'Usuario');
+        let rolText = soyYo ? 'Owner (Acceso Total 👑)' : 'Usuario';
 
-        const invokedBy = m?.pushName || (senderDigits || 'Owner');
-
-        const ownerMenuText = `
+        let menuText = `
 *╭━━❍  𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ  ❍━━╮*
 *┃ ╭━━━━━━━━━━━━━━━━╮*
 *┃ ┃ ╭┈────────────╮*
-*┃ ┃ │❍𝐏𝐀𝐍𝐄𝐋 𝐃𝐄 𝐂𝐎𝐍𝐓𝐑𝐎𝐋❍*
+*┃ ┃ │❍  𝐌𝐄𝐍𝐔 𝐏𝐑𝐈𝐍𝐂𝐈𝐏𝐀𝐋 ❍*
 *┃ ┃ ╰┈────────────╯*
-*┃ ┃ ╰━━━━━━━━━━━━━━━━╯*
-*┣▢ 👑 𝐁𝐈𝐄𝐍𝐕𝐄𝐍𝐈𝐃𝐎, ${String(invokedBy).toUpperCase()}*•
+*┃ ╰━━━━━━━━━━━━━━━━╯*
+*┣━▢ ❤𝐇𝐎𝐋𝐀, ${username}❤*•
 *┃╭━━━━━━━━━━━━━━━━╾•*
-*┃┃  ❍ ⚡ PANEL DEL OWNER ❍*
+*┃┃  ❍ ⚡ DARK-BOTv2026 ❍*
 *┃┣━━━━━━━━━━━━━━━━╾•*
-*┃┃ ⋄ ESTADO GLOBAL: ${estadoModoTexto}*
-*┃┃ ⋄ ROL: Owner (Acceso Absoluto)*
+*┃┃ ⋄ CREADOR: Carlos-ofc*
+*┃┃ ⋄ ESTADO: ${estadoModo}*
+*┃┃  ROL: ${rolText}*
 *┃╰━━━━━━━━━━━━━━━━╾•*
-*╰━━━╼ 𝕮ᐃ⃟𝖗𝖑𝖔𝖘-⃫⍉𝕱𝕮ꤲ ╾━━━╯*
+*╰━━╼  𝕮ᐃ⃟𝖗𝖑𝖔𝖘-⃫⍉𝕱𝕮ꤲ  ╾━━╯*
 *╭────────────────────╮*
-👑 *Comandos de Propietario / Control:*
-• ${publicIcon} \`${prefix}public\` ➔ Cambiar a Público
-• ${privateIcon} \`${prefix}private\` ➔ Cambiar a Privado
-• ⚙️ \`${prefix}modo\` ➔ Estado general
-• 🔄 \`${prefix}restart\` ➔ Reiniciar bot
+   📂 *Comandos Generales:*
+• \`${prefix}menu\` - Muestra este menú
+• \`${prefix}menufun\` - menú de funciones
+• \`${prefix}info\` - Información del bot
+• \`${prefix}owner\` - Contacto del creador
+• \`${prefix}estado\` - Estado del bot
+• \`${prefix}donar\` - Apoyanos❤️
 
-📌 *Configuración de grupos:*
-• 🛡️ \`${prefix}grupomenu\` ➔ Panel de grupos
+  👑 *Panel de Administración:*
+• 🛡️ \`${prefix}grupomenu\` - grupo
+• 👑 \`${prefix}panel\` - menú de Owner
 *╰────────────────────╯*
-> _Utiliza estas herramientas con precaución para administrar el núcleo de DARK-BOTv2026._
 `.trim();
 
-        const imagePath = path.join(__dirname, '../galería/darkbot3.jpg');
-        const quoteOpt = m?.key ? { quoted: m } : {};
+        let chatId = m.chat || m;
+        let imagePath = path.join(__dirname, '../Menu2.jpg');
 
         if (fs.existsSync(imagePath)) {
-            await sock.sendMessage(
-                chatId,
-                {
-                    image: fs.readFileSync(imagePath),
-                    caption: ownerMenuText
-                },
-                quoteOpt
-            );
+            await sock.sendMessage(chatId, { 
+                image: fs.readFileSync(imagePath), 
+                caption: menuText, 
+                quoted: m 
+            });
         } else {
-            await sock.sendMessage(chatId, { text: ownerMenuText }, quoteOpt);
+            await sock.sendMessage(chatId, { text: menuText }, { quoted: m });
         }
     }
 };

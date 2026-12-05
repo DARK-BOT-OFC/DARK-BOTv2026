@@ -45,7 +45,8 @@ module.exports = {
 • \`${prefix}donar\` - Apoyanos❤️
 
   👑 *Panel de Administración:*
-• \`${prefix}ownermenu\` (o \`${prefix}panel\`) - Abre el menú de Owner
+• 🛡️ \`${prefix}grupomenu\` - grupo
+• 👑 \`${prefix}panel\` - menú de Owner
 *╰────────────────────╯*
 `.trim();
 

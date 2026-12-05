@@ -1,6 +1,11 @@
 const { owners, isOwner } = require('../owners');
 
 const MAIN_OWNER_NUMBER = (owners?.[0]?.[0] || '584123261234').replace(/[^0-9]/g, '');
+const BOT_SIGNATURE = '༒𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ';
+
+function formatSignature(sig = BOT_SIGNATURE) {
+    return `\n> _${sig}_`;
+}
 
 function toDigits(val = '') {
     return String(val).split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
@@ -11,6 +16,14 @@ function isBotLinked(senderDigits, sock) {
     const botId = toDigits(sock?.user?.id);
     const botLid = toDigits(sock?.user?.lid);
     return Boolean((botId && senderDigits === botId) || (botLid && senderDigits === botLid));
+}
+
+function isOwnerUserTarget(digits, jid, sock) {
+    return Boolean(
+        (digits && digits === MAIN_OWNER_NUMBER) ||
+        (jid && isOwner(jid, sock)) ||
+        (digits && isOwner(`${digits}@s.whatsapp.net`, sock))
+    );
 }
 
 function matchParticipant(participants, rawId) {
@@ -24,9 +37,89 @@ function matchParticipant(participants, rawId) {
     );
 }
 
+function resolveParticipantJid(entry, fallbackDigits, fallbackRaw) {
+    // Prioriza el id o lid exacto que devuelve groupMetadata
+    if (entry?.id) return entry.id;
+    if (entry?.lid) return entry.lid;
+    if (typeof fallbackRaw === 'string' && fallbackRaw.includes('@')) return fallbackRaw;
+    return `${fallbackDigits}@s.whatsapp.net`;
+}
+
+function extractContextInfo(m) {
+    const msg = m?.message || {};
+    return (
+        msg.extendedTextMessage?.contextInfo ||
+        msg.imageMessage?.contextInfo ||
+        msg.videoMessage?.contextInfo ||
+        msg.documentMessage?.contextInfo ||
+        msg.audioMessage?.contextInfo ||
+        msg.stickerMessage?.contextInfo ||
+        {}
+    );
+}
+
+function getUsedCommand(m, args = []) {
+    const body =
+        m?.message?.conversation ||
+        m?.message?.extendedTextMessage?.text ||
+        m?.message?.imageMessage?.caption ||
+        m?.message?.videoMessage?.caption ||
+        '';
+    const firstToken = body.trim().split(/\s+/)[0]?.toLowerCase() || '';
+    const cleanedToken = firstToken.replace(/^[.!#/$%^&*+-]+/, '');
+    if (cleanedToken === 'kickall') return 'kickall';
+    if ((args?.[0] || '').toLowerCase() === 'kickall') return 'kickall';
+    return cleanedToken || 'kick';
+}
+
+function chunkArray(arr, size = 5) {
+    const chunks = [];
+    for (let i = 0; i < arr.length; i += size) {
+        chunks.push(arr.slice(i, i + size));
+    }
+    return chunks;
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function removeParticipantsSafely(sock, jid, targets) {
+    const removed = [];
+    const failed = [];
+
+    const batches = chunkArray(targets, 5);
+    for (let i = 0; i < batches.length; i++) {
+        const batch = batches[i];
+        try {
+            await sock.groupParticipantsUpdate(
+                jid,
+                batch.map((u) => u.jid),
+                'remove'
+            );
+            removed.push(...batch);
+        } catch (batchErr) {
+            // Si falla el lote (p.ej. internal-server-error), intenta uno por uno
+            for (const user of batch) {
+                try {
+                    await sleep(400);
+                    await sock.groupParticipantsUpdate(jid, [user.jid], 'remove');
+                    removed.push(user);
+                } catch (singleErr) {
+                    failed.push({
+                        ...user,
+                        error: singleErr?.message || batchErr?.message || 'error desconocido'
+                    });
+                }
+            }
+        }
+        if (i < batches.length - 1) await sleep(900);
+    }
+
+    return { removed, failed };
+}
+
 module.exports = {
-    command: ['kick', 'ban', 'expulsar'],
-    help: ['kick @usuario'],
+    command: ['kick', 'ban', 'expulsar', 'kickall'],
+    help: ['kick @usuario1 @usuario2', 'kick (respondiendo mensaje)', 'kickall'],
     tags: ['admin'],
 
     async run(sock, senderNumber, m, args, extra) {
@@ -55,9 +148,9 @@ module.exports = {
                 senderEntry && (senderEntry.admin === 'admin' || senderEntry.admin === 'superadmin')
             );
             const isBotLinkedNumber = isBotLinked(senderDigits, sock);
-            const isOwnerUser = Boolean(extra?.isOwner) || isOwner(rawSender, sock);
+            const isSenderOwner = Boolean(extra?.isOwner) || isOwnerUserTarget(senderDigits, rawSender, sock);
 
-            if (!isGroupAdmin && !isBotLinkedNumber && !isOwnerUser) {
+            if (!isGroupAdmin && !isBotLinkedNumber && !isSenderOwner) {
                 return sock.sendMessage(
                     jid,
                     {
@@ -78,64 +171,164 @@ module.exports = {
                 );
             }
 
-            const ctxInfo =
-                m?.message?.extendedTextMessage?.contextInfo ||
-                m?.message?.imageMessage?.contextInfo ||
-                m?.message?.videoMessage?.contextInfo ||
-                {};
+            const usedCmd = getUsedCommand(m, args);
+            const isKickAll = usedCmd === 'kickall';
 
-            const mentioned = ctxInfo.mentionedJid || [];
-            const quotedSender = ctxInfo.participant;
-            const argDigits = (args || []).map(toDigits).find(Boolean);
-            const targetRaw = mentioned[0] || quotedSender || (argDigits ? `${argDigits}@s.whatsapp.net` : null);
-
-            if (!targetRaw) {
+            if (isKickAll && !isSenderOwner && !isBotLinkedNumber) {
                 return sock.sendMessage(
                     jid,
-                    { text: '⚠️ Menciona, responde o indica el número del usuario que deseas expulsar.' },
+                    { text: '🛡️ El comando *kickall* solo está disponible para los *owners* del bot.' },
                     { quoted: m }
                 );
             }
 
-            const targetEntry = matchParticipant(participants, targetRaw);
-            const targetDigits = toDigits(targetEntry?.id || targetEntry?.lid || targetRaw);
-            const targetJid = targetEntry?.id || `${targetDigits}@s.whatsapp.net`;
+            const toKick = [];
+            const skipped = [];
+            const seenDigits = new Set();
 
-            if (!targetDigits) {
+            if (isKickAll) {
+                for (const p of participants) {
+                    const targetDigits = toDigits(p?.id || p?.lid || p?.jid);
+                    if (!targetDigits || seenDigits.has(targetDigits)) continue;
+                    seenDigits.add(targetDigits);
+
+                    const targetJid = resolveParticipantJid(p, targetDigits);
+
+                    if (isOwnerUserTarget(targetDigits, targetJid, sock)) {
+                        skipped.push({ digits: targetDigits, jid: targetJid, reason: 'owner intocable' });
+                        continue;
+                    }
+
+                    if (isBotLinked(targetDigits, sock)) {
+                        skipped.push({ digits: targetDigits, jid: targetJid, reason: 'bot' });
+                        continue;
+                    }
+
+                    if (p?.admin === 'superadmin') {
+                        skipped.push({ digits: targetDigits, jid: targetJid, reason: 'creador del grupo' });
+                        continue;
+                    }
+
+                    toKick.push({ digits: targetDigits, jid: targetJid });
+                }
+            } else {
+                const ctxInfo = extractContextInfo(m);
+                const mentioned = Array.isArray(ctxInfo.mentionedJid) ? ctxInfo.mentionedJid : [];
+                const quotedSender = ctxInfo.participant ? [ctxInfo.participant] : [];
+                const argTargets = (args || [])
+                    .map(toDigits)
+                    .filter((d) => d.length >= 7)
+                    .map((d) => `${d}@s.whatsapp.net`);
+
+                const rawCandidates = [...mentioned, ...quotedSender, ...argTargets];
+
+                if (!rawCandidates.length) {
+                    return sock.sendMessage(
+                        jid,
+                        {
+                            text: '⚠️ Menciona a uno o más usuarios, responde a un mensaje, indica un número o usa *kickall*.'
+                        },
+                        { quoted: m }
+                    );
+                }
+
+                for (const candidate of rawCandidates) {
+                    const entry = matchParticipant(participants, candidate);
+                    const targetDigits = toDigits(entry?.id || entry?.lid || candidate);
+                    if (!targetDigits || seenDigits.has(targetDigits)) continue;
+                    seenDigits.add(targetDigits);
+
+                    const targetJid = resolveParticipantJid(entry, targetDigits, candidate);
+
+                    if (isOwnerUserTarget(targetDigits, targetJid, sock)) {
+                        skipped.push({ digits: targetDigits, jid: targetJid, reason: 'owner intocable' });
+                        continue;
+                    }
+
+                    if (isBotLinked(targetDigits, sock)) {
+                        skipped.push({ digits: targetDigits, jid: targetJid, reason: 'bot' });
+                        continue;
+                    }
+
+                    if (entry?.admin === 'superadmin') {
+                        skipped.push({ digits: targetDigits, jid: targetJid, reason: 'creador del grupo' });
+                        continue;
+                    }
+
+                    toKick.push({ digits: targetDigits, jid: targetJid });
+                }
+            }
+
+            if (!toKick.length) {
+                const reasonsText = skipped
+                    .map((s) => `@${s.digits} (${s.reason})`)
+                    .join(', ');
                 return sock.sendMessage(
                     jid,
-                    { text: '⚠️ No pude identificar al usuario objetivo en el grupo.' },
+                    {
+                        text: `⚠️ No hay usuarios expulsables${reasonsText ? ` — protegidos/omitidos: ${reasonsText}` : '.'}`,
+                        mentions: skipped.map((s) => s.jid)
+                    },
                     { quoted: m }
                 );
             }
 
-            if (targetDigits === MAIN_OWNER_NUMBER || isOwner(targetJid, sock)) {
+            const { removed, failed } = await removeParticipantsSafely(sock, jid, toKick);
+
+            if (!removed.length && failed.length) {
                 return sock.sendMessage(
                     jid,
-                    { text: '🛡️ No puedo expulsar a un *owner* del bot.' },
+                    {
+                        text:
+                            `❌ WhatsApp devolvió un error al expulsar (${failed[0].error}). ` +
+                            `Verifica que el bot sea admin actual y que la sesión/Baileys esté al día.` +
+                            formatSignature()
+                    },
                     { quoted: m }
                 );
             }
 
-            if (isBotLinked(targetDigits, sock)) {
-                return sock.sendMessage(
-                    jid,
-                    { text: '🤖 No puedo expulsarme a mí mismo con este comando.' },
-                    { quoted: m }
-                );
+            let responseText = '';
+            if (isKickAll) {
+                responseText = `🧹 *Kickall completado:* se expulsaron *${removed.length}* miembros del grupo.`;
+            } else if (removed.length === 1) {
+                responseText = `✅ Usuario @${removed[0].digits} expulsado del grupo.`;
+            } else {
+                responseText =
+                    `✅ Se expulsaron *${removed.length}* usuarios:\n` +
+                    removed.map((u) => `• @${u.digits}`).join('\n');
             }
 
-            await sock.groupParticipantsUpdate(jid, [targetJid], 'remove');
+            if (failed.length) {
+                responseText +=
+                    `\n\n❌ *No se pudieron expulsar:* ` +
+                    failed.map((f) => `@${f.digits} (${f.error})`).join(', ');
+            }
+
+            if (skipped.length) {
+                responseText +=
+                    `\n\n🛡️ *Protegidos / omitidos:* ` +
+                    skipped.map((s) => `@${s.digits} (${s.reason})`).join(', ');
+            }
+
+            responseText += formatSignature();
+
+            const allMentions = [
+                ...removed.map((u) => u.jid),
+                ...failed.map((f) => f.jid),
+                ...skipped.map((s) => s.jid)
+            ];
+
             await sock.sendMessage(
                 jid,
-                { text: `✅ Usuario @${targetDigits} expulsado del grupo.`, mentions: [targetJid] },
+                { text: responseText, mentions: allMentions },
                 { quoted: m }
             );
         } catch (err) {
             console.error('[KICK ERROR]:', err);
             await sock.sendMessage(
                 jid,
-                { text: `❌ No se pudo expulsar al usuario: ${err?.message || 'error desconocido'}` },
+                { text: `❌ No se pudo completar la expulsión: ${err?.message || 'error desconocido'}` },
                 { quoted: m }
             );
         }

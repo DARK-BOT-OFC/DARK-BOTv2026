@@ -66,16 +66,18 @@ module.exports = {
 ┃  ⚡ *¡BIENVENIDO/A!* ⚡
 ╰━━━━━━━━━━━━━━━━━━━━╯
 
-👋 ¡Hola @${cleanNumber}! Ya eres parte de *${groupName}*.
+👋 ¡Hola @${cleanNumber}! Recibes una bienvenida de parte de *DARK-BOT* y de todo *${groupName}*.
 
 🤖 *¿CÓMO ACTIVAR EL BOT?*
-Escribe *\`.menu\`* para desplegar todos mis comandos y funciones disponibles.
+Escribe *\`.menu\`* para ver todos los comandos y funciones disponibles.
 
-📜 *REGLAS Y DESCRIPCIÓN:*
+📜 *REGLAS / DESCRIPCIÓN DE ${groupName.toUpperCase()}:*
 ${groupDesc}
 
 👥 *Miembros actuales:* ${totalMiembros}
-✨ _Pásala brutal, participa y respeta las normas del grupo._`;
+✨ _Disfruta tu estadía y respeta las normas._
+
+> ༒𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ`;
 
                         try {
                             await sock.sendMessage(jid, {
@@ -101,7 +103,9 @@ ${groupDesc}
 @${cleanNumber} ha salido de *${groupName}*.
 
 📉 Ahora quedamos *${totalMiembros}* miembros en el grupo.
-✨ _¡Éxitos en tu camino!_`;
+✨ _¡Éxitos en tu camino!_
+
+> ༒𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ`;
 
                         try {
                             await sock.sendMessage(jid, {

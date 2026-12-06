@@ -54,6 +54,8 @@ module.exports = {
 • Tiktok   \`.tt <link>\`
 • Spotify  \`.sp <canción>\`
 • pinterest \`.pin <link>\`
+• Img Anime \`.anime\`
+• Fondos  \`.fondo = ramdon\`
 
 🤖 *IA*
 • Pide a la IA \`${prefix}bot + texto\`

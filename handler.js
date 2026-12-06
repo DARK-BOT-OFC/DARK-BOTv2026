@@ -13,7 +13,7 @@ global.opts = global.opts || { self: false }; // false = Público, true = Privad
 global.owner = global.owner || [];
 global.db = global.db || { chats: {}, users: {} };
 
-const COMANDOS_SIN_REGISTRO = ['reg', 'registrar', 'registro', 'menu', 'help', 'ping'];
+const COMANDOS_SIN_REGISTRO = ['reg', 'registrar', 'registro'];
 
 const commands = new Map();
 const passiveListeners = [];

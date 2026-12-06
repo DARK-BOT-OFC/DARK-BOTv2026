@@ -1,4 +1,5 @@
-const normalizeNum = (jid = '') => String(jid).split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
+const normalizeNum = (jid = '') =>
+    String(jid).split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
 
 let handler = async (m, { conn, usedPrefix, command, args, isOwner }) => {
     if (!m.isGroup) {
@@ -53,6 +54,12 @@ let handler = async (m, { conn, usedPrefix, command, args, isOwner }) => {
         type = 'antilink';
     } else if (cmdLower.includes('antiporno') || cmdLower.includes('nsfw')) {
         type = 'antiporno';
+    } else if (
+        cmdLower.includes('antiver') ||
+        cmdLower.includes('antiviewonce') ||
+        cmdLower.includes('viewonce')
+    ) {
+        type = 'antiver';
     } else {
         type = (args[0] || '').toLowerCase();
     }
@@ -60,6 +67,7 @@ let handler = async (m, { conn, usedPrefix, command, args, isOwner }) => {
     if (type === 'bienvenida') type = 'welcome';
     if (type === 'antienlaces' || type === 'antilinks') type = 'antilink';
     if (type === 'nsfw') type = 'antiporno';
+    if (type === 'antiviewonce' || type === 'viewonce') type = 'antiver';
 
     global.db = global.db || { chats: {}, users: {} };
     global.db.chats = global.db.chats || {};
@@ -74,14 +82,20 @@ let handler = async (m, { conn, usedPrefix, command, args, isOwner }) => {
         detect: 'Detección de Cambios en Grupo',
         simi: 'Chatbot Simi',
         audios: 'Audios Automáticos',
-        antiporno: 'Anti-Pornografía / NSFW'
+        antiporno: 'Anti-Pornografía / NSFW',
+        antiver: 'Anti-ViewOnce (Automático)'
     };
 
     if (!options[type]) {
         return await conn.sendMessage(
             m.chat,
             {
-                text: `*[❗] Por favor especifica una función válida.*\nEjemplos:\n• ${usedPrefix}enable autosticker\n• ${usedPrefix}enable bienvenida\n• ${usedPrefix}enable antilink\n• ${usedPrefix}enable antiporno`
+                text:
+                    `*[❗] Por favor especifica una función válida.*\nEjemplos:\n` +
+                    `• ${usedPrefix}on antiver\n` +
+                    `• ${usedPrefix}off antiver\n` +
+                    `• ${usedPrefix}enable antiver\n` +
+                    `• ${usedPrefix}disable antiver`
             },
             { quoted: m }
         );
@@ -98,12 +112,16 @@ let handler = async (m, { conn, usedPrefix, command, args, isOwner }) => {
     chat[type] = isEnable;
 
     const estadoTexto = isEnable ? '🟢 *ACTIVADO*' : '🔴 *DESACTIVADO*';
-    const mensajeRespuesta = `*[ ⚙️ CONFIGURACIÓN DE GRUPO ]*\n\n> La función *${options[type]}* ha sido ${estadoTexto} correctamente para este chat. ༒𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ`;
+    const mensajeRespuesta =
+        `*[ ⚙️ CONFIGURACIÓN DE GRUPO ]*\n\n` +
+        `> La función *${options[type]}* ha sido ${estadoTexto} correctamente para este chat. ༒𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ`;
 
     await conn.sendMessage(m.chat, { text: mensajeRespuesta }, { quoted: m });
 };
 
 handler.help = [
+    'on antiver', 'off antiver',
+    'enable antiver', 'disable antiver',
     'enable autosticker', 'disable autosticker',
     'enable bienvenida', 'disable bienvenida',
     'enable antilink', 'disable antilink',
@@ -113,14 +131,16 @@ handler.help = [
 ];
 handler.tags = ['group', 'config'];
 handler.command = [
-    'enable', 'disable', 'encender', 'apagar', 'activar', 'desactivar',
+    'enable', 'disable', 'on', 'off', 'encender', 'apagar', 'activar', 'desactivar',
     'enableautosticker', 'disableautosticker', 'enableauotosticker',
     'enableaudios', 'disableaudios',
     'enablesimi', 'disablesimi',
     'enablebienvenida', 'disablebienvenida',
     'enableantilink', 'disableantilink',
     'enableantiporno', 'disableantiporno',
-    'enablensfw', 'disablensfw'
+    'enablensfw', 'disablensfw',
+    'enableantiver', 'disableantiver',
+    'onantiver', 'offantiver'
 ];
 
 module.exports = handler;

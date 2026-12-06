@@ -21,11 +21,16 @@ function getConfigStatus(chatId) {
         const chat = global.db?.chats?.[chatId] || {};
         return {
             bienvenida: Boolean(chat.welcome),
-            antilink: Boolean(chat.antilink)
+            antilink: Boolean(chat.antilink),
+            antiver: Boolean(chat.antiver)
         };
     } catch (_) {
-        return { bienvenida: false, antilink: false };
+        return { bienvenida: false, antilink: false, antiver: false };
     }
+}
+
+function formatEstado(isActive) {
+    return isActive ? '🟢 *ACTIVADO*' : '🔴 *DESACTIVADO*';
 }
 
 async function getGroupPhotoBuffer(sock, chatId) {
@@ -98,8 +103,6 @@ module.exports = {
 
             const prefix = '.';
             const status = getConfigStatus(chatId);
-            const bienvenidaIcon = status.bienvenida ? '🟢' : '🔴';
-            const antilinkIcon = status.antilink ? '🟢' : '🔴';
             const chatState = metadata?.announce ? '🔒 Cerrado' : '🔓 Abierto';
 
             const invokedBy = m?.pushName || senderDigits || 'Admin';
@@ -123,22 +126,27 @@ module.exports = {
 *┃┃ ⋄ TU ROL: ${rolText}*
 *┃╰━━━━━━━━━━━━━━━━╾•*
 *╰━━━╼ 𝕮ᐃ⃟𝖗𝖑𝖔𝖘-⃫⍉𝕱𝕮ꤲ ╾━━━╯*
-*╭────────────────────╮*
-⚙️ *Seguridad y Automatización:*
-• ${bienvenidaIcon} \`${prefix}enable / disable bienvenida\`
-• ${antilinkIcon} \`${prefix}enable / disable antilink\`
 
-🛠️ *Moderación y Control:*
-• 👑 \`${prefix}promote @usuario\` ➔ Dar admin
-• 📉 \`${prefix}demote @usuario\` ➔ Quitar admin
-• 🔓 \`${prefix}grupo abrir\` ➔ Abrir grupo
-• 🔒 \`${prefix}grupo cerrar\` ➔ Cerrar grupo
-• 👢 \`${prefix}kick @usuario\` ➔ Expulsar usuario
+⚙️ *SEGURIDAD Y AUTOMATIZACIÓN*
+• *Bienvenida:* ${prefix}enable/disable bienvenida
+  ↳ *Estado:* ${formatEstado(status.bienvenida)}
+• *Antilink:* ${prefix}enable/disable antilink
+  ↳ *Estado:* ${formatEstado(status.antilink)}
+• *Antiver:* ${prefix}on/off antiver
+  ↳ *Estado:* ${formatEstado(status.antiver)}
 
-📋 *Información y Utilidades:*
-• ℹ️ \`${prefix}infogrupo\` ➔ Info del grupo
-• 🔗 \`${prefix}link\` ➔ Enlace del grupo
-*╰────────────────────╯*
+🛠️ *MODERACIÓN Y CONTROL*
+• 👑 *${prefix}promote @usuario* ➔ Dar admin
+• 📉 *${prefix}demote @usuario* ➔ Quitar admin
+• 🔓 *${prefix}grupo abrir* ➔ Abrir grupo
+• 🔒 *${prefix}grupo cerrar* ➔ Cerrar grupo
+• 👢 *${prefix}kick @usuario* ➔ Expulsar usuario
+
+📋 *INFORMACIÓN Y UTILIDADES*
+• ℹ️ *${prefix}infogrupo* ➔ Info del grupo
+• 🔗 *${prefix}link* ➔ Enlace del grupo
+• 🔓 *${prefix}antiver* ➔ Ver mensaje único citado
+
 > _Comandos exclusivos para administradores, usuario del bot y owners._
 `.trim();
 

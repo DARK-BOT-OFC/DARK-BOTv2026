@@ -16,7 +16,7 @@ module.exports = {
         let userJid = m.sender || sender;
         let soyYo = isOwner(userJid, sock);
         
-        let username = soyYo ? 'Carlos (Owner)' : (sender || 'Usuario');
+        let username = soyYo ? 'DARK-BOT' : (sender || 'Usuario');
         let rolText = soyYo ? 'Owner (Acceso Total 👑)' : 'Usuario';
 
         let menuText = `

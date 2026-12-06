@@ -49,9 +49,9 @@ module.exports = {
  🏳️‍🌈 *HACER GEY*
 • Atajo: \`.gay/marico/gey\`
 
-🎵 *Descargar Música*
-• MP3 \`.play <canción>\`
-• VIDEO \`.play2 <canción>\`
+🎵 *DESCARGAR MULTIMEDIA*
+• YouTube \`.play <canción>\`
+• Tiktok  \`.tt <link>\`
 
 🤖 *IA*
 • Pide a la IA \`${prefix}bot + texto\`

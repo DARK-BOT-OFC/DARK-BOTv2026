@@ -13,7 +13,7 @@ module.exports = {
         const prefix = '.';
         let userJid = m.sender || sender;
         let soyYo = isOwner(userJid, sock);
-        let username = soyYo ? 'Carlos (Owner)' : (sender || 'Usuario');
+        let username = soyYo ? 'DARK-BOT' : (sender || 'Usuario');
 
         // Leer el estado actual del chat desde la base de datos
         let chatId = m.chat;

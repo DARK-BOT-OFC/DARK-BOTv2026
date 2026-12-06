@@ -5,7 +5,7 @@ const util = require('util');
 const execAsync = util.promisify(exec);
 
 const TIKTOK_REGEX = /^(https?:\/\/)?(www\.|vm\.|vt\.|m\.)?tiktok\.com\/.+/i;
-const BOT_SIGNATURE = '_༒𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ_';
+const BOT_SIGNATURE = '> ༒𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ';
 
 function extractQuotedText(m, extra) {
     const candidates = [

@@ -1,4 +1,6 @@
 const { isOwner } = require('./owners.js');
+const { estaRegistrado } = require('./lib/registro');
+const { BOT_SIGNATURE } = require('./config/botSignature');
 const fs = require('fs');
 const path = require('path');
 const { smsg } = require('./simple.js');
@@ -10,6 +12,8 @@ require('./database');
 global.opts = global.opts || { self: false }; // false = Público, true = Privado (Solo Owner)
 global.owner = global.owner || [];
 global.db = global.db || { chats: {}, users: {} };
+
+const COMANDOS_SIN_REGISTRO = ['reg', 'registrar', 'registro', 'menu', 'help', 'ping'];
 
 const commands = new Map();
 const passiveListeners = [];
@@ -215,7 +219,7 @@ const handler = async (sock, chatUpdate) => {
         if (!m || !m.chat || !m.sender) return;
 
         const senderNumber = m.sender.replace(/[^0-9]/g, '');
-        const userIsOwner = isOwner(m.sender, sock);
+        const userIsOwner = await isOwner(m.sender, sock);
         const prefix = '.';
 
         const previewText = (
@@ -335,6 +339,26 @@ const handler = async (sock, chatUpdate) => {
         if (command.rowner && !userIsOwner) {
             await m.reply('⚠️ *¡Acceso denegado!* Este comando es de uso exclusivo para el propietario del bot.');
             return;
+        }
+
+        const esComandoLibre = COMANDOS_SIN_REGISTRO.includes(commandName);
+        if (!esComandoLibre && !userIsOwner && !(await estaRegistrado(m.sender, sock))) {
+            return await sock.sendMessage(
+                m.chat,
+                {
+                    text:
+                        `╭─❲ 𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ ❭─▰\n` +
+                        `│ 🔒 *ACCESO RESTRINGIDO*\n` +
+                        `│ Debes registrarte para usar\n` +
+                        `│ los comandos del bot.\n` +
+                        `│\n` +
+                        `│ 📌 *Usa:* .reg Nombre.Edad\n` +
+                        `│ 📝 *Ej:* .reg Carlos.22\n` +
+                        `╰─────────────────▰\n` +
+                        `${BOT_SIGNATURE}`
+                },
+                { quoted: m }
+            );
         }
 
         if (typeof command.run === 'function') {

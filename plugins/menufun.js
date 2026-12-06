@@ -51,7 +51,9 @@ module.exports = {
 
 🎵 *DESCARGAR MULTIMEDIA*
 • YouTube \`.play <canción>\`
-• Tiktok  \`.tt <link>\`
+• Tiktok   \`.tt <link>\`
+• Spotify  \`.sp <canción>\`
+• pinterest \`.pin <link>\`
 
 🤖 *IA*
 • Pide a la IA \`${prefix}bot + texto\`

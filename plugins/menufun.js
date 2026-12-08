@@ -45,6 +45,23 @@ module.exports = {
 • Atajo: Envía foto con \`${prefix}s\`
 • Auto: \`${prefix}enable / disable autosticker\`
    ↳ Estado: *${stickerStatus}*
+ 
+💥 *TOP*
+• \`.top <texto>\`
+   
+🤡 *MEMES RAMDON*
+• \`.meme\`
+
+🗒️ *FRACES*
+• \`.frase = random\`
+• \`.frase rap\`
+• \`.frase motivacion\`
+• \`.frase reflexion\`
+• \`.frase calle\`
+• \`.frase sarcasmo\`
+• \`.frase gaming\`
+• \`.frase desamor\`
+
    
  🏳️‍🌈 *HACER GEY*
 • Atajo: \`.gay/marico/gey\`

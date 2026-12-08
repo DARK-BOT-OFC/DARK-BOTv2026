@@ -51,8 +51,10 @@ module.exports = {
 
 🎵 *DESCARGAR MULTIMEDIA*
 • YouTube \`.play <canción>\`
-• Tiktok   \`.tt <link>\`
 • Spotify  \`.sp <canción>\`
+• Tiktok   \`.tt <link>\`
+• Instagram \`.ig <link>\`
+• facebook  \`.fb <link>\`
 • pinterest \`.pin <link>\`
 • Img Anime \`.anime\`
 • Fondos  \`.fondo = ramdon\`

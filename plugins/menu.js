@@ -41,6 +41,7 @@ module.exports = {
 • \`${prefix}menufun\` - menú de funciones
 • \`${prefix}info\` - Información del bot
 • \`${prefix}owner\` - Contacto del creador
+• \`${prefix}instalar\` - instalar bot🤖
 • \`${prefix}donar\` - Apoyanos❤️
 
   👑 *Panel de Administración:*

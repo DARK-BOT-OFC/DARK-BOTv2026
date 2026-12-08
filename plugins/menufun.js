@@ -46,6 +46,9 @@ module.exports = {
 • Auto: \`${prefix}enable / disable autosticker\`
    ↳ Estado: *${stickerStatus}*
  
+↙️ *DESCARGAR APLICACIONES*
+ • \`.apk\`
+ 
 💥 *TOP*
 • \`.top <texto>\`
    

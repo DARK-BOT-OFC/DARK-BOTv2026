@@ -63,8 +63,12 @@ module.exports = {
 • \`.frase desamor\`
 
    
- 🏳️‍🌈 *HACER GEY*
-• Atajo: \`.gay/marico/gey\`
+🎆 *EFECTOS*
+• \`.gay/marico🏳️‍🌈\`
+• \`.wasted☠️\`
+• \`.preso⛓️‍💥\`
+• \`.simp🧐\`
+• \`.horny🫦\`
 
 🎵 *DESCARGAR MULTIMEDIA*
 • YouTube \`.play <canción>\`

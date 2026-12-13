@@ -51,7 +51,7 @@ module.exports = {
 `.trim();
 
         let chatId = m.chat || m;
-        let imagePath = path.join(__dirname, '../Menu2.jpg');
+        let imagePath = path.join(__dirname, '../menu.jpg');
 
         if (fs.existsSync(imagePath)) {
             await sock.sendMessage(chatId, { 

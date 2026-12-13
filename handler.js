@@ -156,17 +156,18 @@ const handler = async (sock, chatUpdate) => {
             if (['enable', 'disable', 'enableautosticker', 'disableautosticker'].includes(commandName)) {
                 await sock.sendMessage(
                     m.chat,
-                    { text: '*[❗] Esta función y sus comandos de configuración solo se pueden utilizar dentro de los grupos.*' },
+                    { text: '*                      ¯⁠\⁠_⁠(⁠ツ⁠)⁠_⁠/⁠¯ 𝐸𝑠𝑡𝑎 𝑓𝑢𝑛𝑐𝑖ó𝑛 𝑛𝑜 𝑠𝑒 𝑝𝑢𝑒𝑑𝑒 𝑢𝑠𝑎𝑟 𝑎𝑞𝑢í,\n𝑠𝑜𝑙𝑜 𝑒𝑠𝑡á 𝑑𝑖𝑠𝑝𝑜𝑛𝑖𝑏𝑙𝑒 𝑒𝑛 𝑔𝑟𝑢𝑝𝑜𝑠.*' },
                     { quoted: m }
                 );
                 return;
             }
-            await m.reply('❌ Comando no reconocido. Usa `.menu` para ver los plugins disponibles.');
+            await m.reply(`ಠ⁠_⁠ಠ 𝐷𝐴𝑅𝐾-𝐵𝑂𝑇 𝑛𝑜 𝑟𝑒𝑐𝑜𝑛𝑜𝑐𝑒 𝑒𝑙 𝑐𝑜𝑚𝑎𝑛𝑑𝑜 .${commandName},\n𝑝𝑎𝑟𝑎 𝑣𝑒𝑟 𝑙𝑜𝑠 𝑐𝑜𝑚𝑎𝑛𝑑𝑜𝑠 𝑢𝑠𝑎:\n> .𝑚𝑒𝑛𝑢`);
             return;
         }
 
         if (command.rowner && !userIsOwner) {
-            await m.reply('⚠️ *¡Acceso denegado!* Este comando es de uso exclusivo para el propietario del bot.');
+            await m.reply(`⚠️ (⁠●⁠_⁠_⁠●⁠) 𝑁𝑜 𝑡𝑖𝑒𝑛𝑒𝑠 𝑝𝑒𝑟𝑚𝑖𝑠𝑜 𝑝𝑎𝑟𝑎 𝑒𝑠𝑡𝑒 𝑐𝑜𝑚𝑎𝑛𝑑𝑜,\n𝑠𝑜𝑙𝑜 𝑒𝑙 𝑝𝑟𝑜𝑝𝑖𝑒𝑡𝑎𝑟𝑖𝑜 𝑝𝑢𝑒𝑑𝑒 𝑢𝑠𝑎𝑟𝑙𝑜.`);
+
             return;
         }
 

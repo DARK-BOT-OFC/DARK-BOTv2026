@@ -45,7 +45,7 @@ module.exports = {
         let chatId = m.chat || m;
 
         // Ruta de la imagen en la subcarpeta galería dentro de la raíz
-        let imagePath = path.join(__dirname, '../galería/grupos-oficiales.jpg');
+        let imagePath = path.join(__dirname, '../galería/infobot.jpg');
 
         if (fs.existsSync(imagePath)) {
             await sock.sendMessage(chatId, { 

@@ -43,7 +43,7 @@ module.exports = {
             '_Envía tu captura al owner si realizas un aporte._'
         ].join('\n');
 
-        const imagePath = path.join(process.cwd(), 'Menu2.jpg');
+        const imagePath = path.join(process.cwd(), 'menu.jpg');
         const quoteOpt = m?.key ? { quoted: m } : {};
 
         if (fs.existsSync(imagePath)) {

@@ -81,7 +81,7 @@ module.exports = {
 > _Utiliza estas herramientas con precaución para administrar el núcleo de DARK-BOTv2026._
 `.trim();
 
-        const imagePath = path.join(__dirname, '../galería/darkbot3.jpg');
+        const imagePath = path.join(__dirname, '../galería/funmenu.jpg');
         const quoteOpt = m?.key ? { quoted: m } : {};
 
         if (fs.existsSync(imagePath)) {

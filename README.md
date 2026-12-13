@@ -1,5 +1,5 @@
 # DARK-BOTv2026
-![image](./Menu2.jpg)
+![image](./menu.jpg)
 
 `BIENVENIDOS A DARK-BOTv2026 — AUTOMATIZACIÓN Y CONTROL EN WHATSAPP`
 ~~~bash

@@ -41,6 +41,7 @@ module.exports = {
    ↳ Estado: *${audiosStatus}*
 
 ✨ *STICKERS*
+• Audio stickers \`${prefix}sa\`
 • personalizado: \`${prefix}s + texto\`
 • Atajo: Envía foto con \`${prefix}s\`
 • Auto: \`${prefix}enable / disable autosticker\`

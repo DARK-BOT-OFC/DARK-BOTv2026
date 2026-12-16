@@ -51,7 +51,8 @@ module.exports = {
 
  
 ↙️ *DESCARGAR APLICACIONES*
- • \`.apk\`
+ • busca una aplicación\`.apkdl\`
+ • Google play\`.gplay\`
  
 💥 *TOP*
 • \`.top <texto>\`
@@ -76,6 +77,9 @@ module.exports = {
 • \`.preso⛓️‍💥\`
 • \`.simp🧐\`
 • \`.horny🫦\`
+
+🔧 *HERRAMIENTAS*
+• extraer audio \`.ptt\`
 
 🎵 *DESCARGAR MULTIMEDIA*
 • YouTube \`.play <canción>\`

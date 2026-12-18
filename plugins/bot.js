@@ -93,65 +93,8 @@ async function descargarImagenBuffer(imgInfo) {
     };
 }
 
-function esSolicitudDeImagen(texto) {
-    if (!texto) return false;
-    return /\b(crea|creame|créame|genera|generame|genérame|dibuja|dibujame|dibújame|haz|hazme|diseña|ilustra)\b.*\b(imagen|foto|arte|dibujo|ilustracion|ilustración|logo|wallpaper|fondo)\b/i.test(
-        texto
-    );
-}
-
-async function generarImagenConGemini(apiKey, prompt) {
-    const modelosImagen = [
-        'imagen-4.0-generate-001',
-        'imagen-4.0-fast-generate-001',
-        'imagen-3.0-generate-002'
-    ];
-
-    let ultimoError = '';
-
-    for (const modelo of modelosImagen) {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:predict?key=${apiKey}`;
-        try {
-            const res = await fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    instances: [{ prompt }],
-                    parameters: {
-                        sampleCount: 1,
-                        aspectRatio: '1:1'
-                    }
-                }),
-                signal: AbortSignal.timeout(20000)
-            });
-
-            const data = await res.json();
-            if (!res.ok) {
-                ultimoError = data?.error?.message || `HTTP ${res.status}`;
-                continue;
-            }
-
-            const base64 =
-                data?.predictions?.[0]?.bytesBase64Encoded ||
-                data?.predictions?.[0]?.image?.bytesBase64Encoded;
-
-            if (base64) {
-                return {
-                    buffer: Buffer.from(base64, 'base64'),
-                    modelo
-                };
-            }
-            ultimoError = 'No se recibió imagen en la respuesta';
-        } catch (err) {
-            ultimoError = err.name === 'TimeoutError' ? 'Tiempo de espera agotado' : err.message;
-        }
-    }
-
-    throw new Error(ultimoError || 'No se pudo generar la imagen');
-}
-
 module.exports = {
-    command: ['dark-bot', 'darkbot', 'bot', 'img', 'imagine'],
+    command: ['dark-bot', 'darkbot', 'bot'],
     help: ['dark-bot'],
     tags: ['ai'],
 
@@ -171,11 +114,6 @@ module.exports = {
 
             const textoUsuario = (args && args.length > 0 ? args.join(' ').trim() : '') || quotedMsg.trim();
             const imgInfo = extraerImagenMessage(m);
-            const cmdUsado = (m.body || m.text || '')
-                .trim()
-                .split(/\s+/)[0]
-                ?.replace(/^[.!/#]/, '')
-                .toLowerCase();
 
             if (!textoUsuario && !imgInfo) {
                 return sock.sendMessage(
@@ -184,9 +122,8 @@ module.exports = {
                         text:
                             `🌑 *DARK-BOT // AI CORE*\n` +
                             `────────────────────\n` +
-                            `Envía texto, responde/adjunta una imagen o pide crear una.\n\n` +
+                            `Envía texto o responde/adjunta una imagen para analizar.\n\n` +
                             `▸ *Analizar imagen:* responde a una foto con ${usedPrefix}bot qué error es este\n` +
-                            `▸ *Crear imagen:* ${usedPrefix}img un hacker en la lluvia estilo cyberpunk\n` +
                             `▸ *Consulta:* ${usedPrefix}bot explica el protocolo baileys`
                     },
                     { quoted: m }
@@ -204,31 +141,6 @@ module.exports = {
 
             await sock.sendMessage(jid, { react: { text: '🌑', key: m.key } });
 
-            // 1. Modo generación de imagen
-            if (!imgInfo && (cmdUsado === 'img' || cmdUsado === 'imagine' || esSolicitudDeImagen(textoUsuario))) {
-                const promptImg = textoUsuario
-                    .replace(/^(crea(me)?|genera(me)?|dibuja(me)?|haz(me)?|diseña|ilustra)\s+(una\s+)?(imagen|foto|arte|dibujo|ilustracion|ilustración|logo)?\s*(de\s+)?/i, '')
-                    .trim() || textoUsuario;
-
-                const { buffer, modelo } = await generarImagenConGemini(apiKey, promptImg);
-
-                await sock.sendMessage(
-                    jid,
-                    {
-                        image: buffer,
-                        caption:
-                            `🌑 *DARK-BOT // GEN*\n` +
-                            `────────────────────\n` +
-                            `▸ *Prompt:* ${promptImg}`
-                    },
-                    { quoted: m }
-                );
-                await sock.sendMessage(jid, { react: { text: '⚡', key: m.key } });
-                console.log(`[DARK-BOT IMG OK] Modelo usado: ${modelo}`);
-                return;
-            }
-
-            // 2. Modo texto + visión / resolución de problemas
             const modelos = await obtenerModelosDisponibles(apiKey);
             if (!modelos.length) {
                 throw new Error('No hay modelos con generateContent disponibles en la API');

@@ -10,8 +10,12 @@ const { detectNationAndRegion } = require('./lib/regiones');
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const question = (text) => new Promise((resolve) => rl.question(text, resolve));
 
+const BOT_LABEL = 'DARK-BOT🤖';
+
 // Mapa en memoria para asignar una IP falsa distinta a cada persona
 const fakeIpByUser = new Map();
+// Caché en memoria de nombres por JID/número para chats privados
+const pushNameCache = new Map();
 
 function getFakeIpForUser(userKey) {
     if (fakeIpByUser.has(userKey)) {
@@ -31,17 +35,33 @@ function getFakeIpForUser(userKey) {
     return ip;
 }
 
-function formatInternationalNumber(rawJid) {
-    if (!rawJid) return 'Desconocido';
-    const isLid = rawJid.endsWith('@lid');
-    let cleanPart = rawJid.split('@')[0];
+function extractDigits(rawJid) {
+    if (!rawJid) return '';
+    let cleanPart = String(rawJid).split('@')[0];
     if (cleanPart.includes(':')) {
         cleanPart = cleanPart.split(':')[0];
     }
-    const digits = cleanPart.replace(/[^0-9]/g, '');
-    if (!digits) return isLid ? 'LID: Desconocido' : 'Desconocido';
-    if (isLid) return `LID:${digits}`;
-    if (digits.length < 7 || digits.length > 15) return '+' + digits;
+    return cleanPart.replace(/[^0-9]/g, '');
+}
+
+function isLidOrChannelJid(rawJid) {
+    if (!rawJid) return false;
+    return rawJid.endsWith('@lid') || rawJid.endsWith('@newsletter') || rawJid.endsWith('@broadcast');
+}
+
+function formatInternationalNumber(rawJid) {
+    if (!rawJid) return 'Desconocido';
+    const digits = extractDigits(rawJid);
+    if (!digits) return isLidOrChannelJid(rawJid) ? 'ID: Desconocido' : 'Desconocido';
+
+    if (isLidOrChannelJid(rawJid)) {
+        return `ID:${digits}`;
+    }
+
+    if (digits.length < 7 || digits.length > 15) {
+        return digits;
+    }
+
     try {
         const intl = PhoneNumber('+' + digits).getNumber('international');
         return intl || ('+' + digits);
@@ -87,34 +107,163 @@ function formatTimeNow() {
     });
 }
 
-function getMessageDescription(m) {
-    const msg = m.message || {};
-    const msgType = Object.keys(msg)[0] || '';
+// Desenvuelve contenedores comunes de Baileys (efímeros, viewOnce, editados, etc.)
+function unwrapMessage(msg) {
+    let current = msg;
+    const wrappers = [
+        'ephemeralMessage',
+        'viewOnceMessage',
+        'viewOnceMessageV2',
+        'viewOnceMessageV2Extension',
+        'documentWithCaptionMessage',
+        'editedMessage',
+        'associatedChildMessage'
+    ];
 
+    let guard = 0;
+    while (current && guard < 6) {
+        guard += 1;
+        let unwrapped = false;
+        for (const key of wrappers) {
+            if (current[key]?.message) {
+                current = current[key].message;
+                unwrapped = true;
+                break;
+            }
+        }
+        if (!unwrapped) break;
+    }
+    return current || {};
+}
+
+function getMessageDescription(m) {
+    const rawMsg = m.message || {};
+    const msg = unwrapMessage(rawMsg);
+    const keys = Object.keys(msg).filter((k) => k !== 'messageContextInfo' && k !== 'senderKeyDistributionMessage');
+    const msgType = keys[0] || Object.keys(msg)[0] || '';
+
+    // Reacciones
+    if (msg.reactionMessage) {
+        const emoji = msg.reactionMessage.text || '❌ (sin emoji)';
+        return `[👍 REACCIÓN: ${emoji}]`;
+    }
+
+    // Encuestas
+    if (msg.pollCreationMessage || msg.pollCreationMessageV2 || msg.pollCreationMessageV3) {
+        const poll = msg.pollCreationMessage || msg.pollCreationMessageV2 || msg.pollCreationMessageV3;
+        return `[📊 ENCUESTA: ${poll.name || 'Sin título'}]`;
+    }
+
+    // Texto plano, extendido o editado
     const text =
         msg.conversation ||
         msg.extendedTextMessage?.text ||
-        msg.imageMessage?.caption ||
-        msg.videoMessage?.caption ||
-        msg.documentMessage?.caption ||
+        msg.protocolMessage?.editedMessage?.conversation ||
+        msg.protocolMessage?.editedMessage?.extendedTextMessage?.text ||
         '';
 
-    if (text) return text;
-    if (msgType === 'stickerMessage' || msg.stickerMessage) return '[📦 STICKER]';
-    if (msgType === 'audioMessage' || msg.audioMessage || msg.pttMessage) {
-        const isVoice = msg.audioMessage?.ptt || msg.pttMessage;
-        return isVoice ? '[🎤 NOTA DE VOZ / AUDIO]' : '[🎵 AUDIO]';
+    if (text) {
+        const quoted = msg.extendedTextMessage?.contextInfo?.quotedMessage;
+        if (quoted) {
+            const quotedUnwrapped = unwrapMessage(quoted);
+            const quotedText =
+                quotedUnwrapped.conversation ||
+                quotedUnwrapped.extendedTextMessage?.text ||
+                quotedUnwrapped.imageMessage?.caption ||
+                (quotedUnwrapped.imageMessage ? 'Imagen' : '') ||
+                (quotedUnwrapped.videoMessage ? 'Video' : '') ||
+                (quotedUnwrapped.audioMessage ? 'Audio' : '') ||
+                '';
+            if (quotedText) {
+                return `${text} (↩️ respondiendo a: "${quotedText.slice(0, 45)}")`;
+            }
+        }
+        return text;
     }
-    if (msgType === 'imageMessage' || msg.imageMessage) return '[📷 IMAGEN]';
-    if (msgType === 'videoMessage' || msg.videoMessage) return '[🎥 VIDEO]';
-    if (msgType === 'documentMessage' || msg.documentMessage) return '[📄 DOCUMENTO]';
-    if (msgType === 'contactMessage' || msg.contactMessage || msg.contactsArrayMessage) {
-        return '[👤 CONTACTO]';
+
+    // Multimedia con o sin caption
+    if (msg.imageMessage) {
+        const cap = msg.imageMessage.caption ? ` — "${msg.imageMessage.caption}"` : '';
+        return `[📷 IMAGEN${cap}]`;
     }
-    if (msgType === 'locationMessage' || msg.locationMessage || msg.liveLocationMessage) {
-        return '[📍 UBICACIÓN]';
+    if (msg.videoMessage) {
+        const cap = msg.videoMessage.caption ? ` — "${msg.videoMessage.caption}"` : '';
+        const mode = msg.videoMessage.gifPlayback ? 'GIF' : 'VIDEO';
+        return `[🎥 ${mode}${cap}]`;
     }
-    return msgType ? `[MEDIA: ${msgType}]` : '[SIN CONTENIDO]';
+    if (msg.stickerMessage) {
+        const anim = msg.stickerMessage.isAnimated ? ' ANIMADO' : '';
+        return `[📦 STICKER${anim}]`;
+    }
+    if (msg.audioMessage || msg.pttMessage) {
+        const audio = msg.audioMessage || msg.pttMessage;
+        const isVoice = Boolean(audio?.ptt || msg.pttMessage);
+        const sec = audio?.seconds ? ` (${audio.seconds}s)` : '';
+        return isVoice ? `[🎤 NOTA DE VOZ${sec}]` : `[🎵 AUDIO${sec}]`;
+    }
+    if (msg.documentMessage) {
+        const name = msg.documentMessage.fileName || 'archivo';
+        const cap = msg.documentMessage.caption ? ` — "${msg.documentMessage.caption}"` : '';
+        return `[📄 DOCUMENTO: ${name}${cap}]`;
+    }
+    if (msg.contactMessage) {
+        return `[👤 CONTACTO: ${msg.contactMessage.displayName || 'Sin nombre'}]`;
+    }
+    if (msg.contactsArrayMessage) {
+        const count = msg.contactsArrayMessage.contacts?.length || 0;
+        return `[👥 CONTACTOS (${count})]`;
+    }
+    if (msg.locationMessage) {
+        return `[📍 UBICACIÓN: ${msg.locationMessage.name || `${msg.locationMessage.degreesLatitude}, ${msg.locationMessage.degreesLongitude}`}]`;
+    }
+    if (msg.liveLocationMessage) {
+        return '[📍 UBICACIÓN EN TIEMPO REAL]';
+    }
+    if (msg.protocolMessage?.type === 0) {
+        return '[🗑️ MENSAJE ELIMINADO]';
+    }
+
+    return msgType ? `[TIPO: ${msgType}]` : '[SIN CONTENIDO]';
+}
+
+function resolveSenderName(sock, m, isFromMe, senderJid, remoteJid, userKey, senderNumber) {
+    if (isFromMe) {
+        return BOT_LABEL;
+    }
+
+    const directName = (m.pushName || '').trim();
+    if (directName) {
+        pushNameCache.set(userKey, directName);
+        pushNameCache.set(senderJid, directName);
+        pushNameCache.set(remoteJid, directName);
+        return directName;
+    }
+
+    const candidates = [
+        pushNameCache.get(senderJid),
+        pushNameCache.get(remoteJid),
+        pushNameCache.get(userKey)
+    ].filter(Boolean);
+    if (candidates.length > 0) return candidates[0];
+
+    const storeContacts = sock.store?.contacts || {};
+    const storeContact =
+        storeContacts[senderJid] ||
+        storeContacts[remoteJid] ||
+        storeContacts[userKey];
+    const storeName = (storeContact?.name || storeContact?.notify || storeContact?.verifiedName || '').trim();
+    if (storeName) return storeName;
+
+    const chatsStore = sock.store?.chats || {};
+    const chatEntry = chatsStore[remoteJid] || chatsStore[senderJid];
+    const chatName = (chatEntry?.name || chatEntry?.subject || '').trim();
+    if (chatName) return chatName;
+
+    if (isLidOrChannelJid(senderJid) || isLidOrChannelJid(remoteJid)) {
+        return 'Sin nombre (ID/Canal)';
+    }
+
+    return senderNumber && senderNumber !== 'Desconocido' ? `Sin nombre (${senderNumber})` : 'Sin Nombre';
 }
 
 function validarNumeroVinculacion(rawInput) {
@@ -194,6 +343,7 @@ async function startBot() {
                 console.log(`⚠️ Intento ${intentos} de ${maxIntentos}. Te ${restantes === 1 ? 'queda 1 oportunidad' : `quedan ${restantes} oportunidades`} para ingresar un número compatible.\n`);
             } else {
                 console.log(`🛑 [DARK-BOTv2026] Alcanzaste el límite de ${maxIntentos} intentos con números inválidos. Reinicia el bot para intentar de nuevo.\n`);
+                rl.close();
                 process.exit(1);
             }
         }
@@ -221,6 +371,26 @@ async function startBot() {
 
     sock.ev.on('creds.update', saveCreds);
 
+    // Captura nombres desde eventos de contactos y chats para reforzar chats privados
+    sock.ev.on('contacts.upsert', (contacts) => {
+        for (const c of contacts || []) {
+            const name = (c.notify || c.name || c.verifiedName || '').trim();
+            if (c.id && name) {
+                pushNameCache.set(c.id, name);
+                pushNameCache.set(formatInternationalNumber(c.id), name);
+            }
+        }
+    });
+
+    sock.ev.on('chats.upsert', (chats) => {
+        for (const chat of chats || []) {
+            const name = (chat.name || chat.subject || '').trim();
+            if (chat.id && name) {
+                pushNameCache.set(chat.id, name);
+            }
+        }
+    });
+
     sock.ev.on('connection.update', (update) => {
         const { connection, lastDisconnect } = update;
 
@@ -235,6 +405,7 @@ async function startBot() {
 
             if (reason === DisconnectReason.loggedOut) {
                 console.log('❌ Sesión cerrada permanentemente. Borra "sesion_bot" y reinicia.');
+                rl.close();
                 process.exit(0);
             } else {
                 startBot();
@@ -248,12 +419,11 @@ async function startBot() {
             const m = chatUpdate.messages[0];
             if (!m) return;
 
-            let remoteJid = m.key.remoteJid;
-            let participant = m.key.participant;
-            let isFromMe = m.key.fromMe;
-            let isGroup = remoteJid.endsWith('@g.us');
+            const remoteJid = m.key.remoteJid;
+            const participant = m.key.participant;
+            const isFromMe = Boolean(m.key.fromMe);
+            const isGroup = remoteJid.endsWith('@g.us');
 
-            // Nombre del grupo y metadatos si aplica (el grupo no lleva IP)
             let groupName = 'N/A';
             let groupMeta = null;
             if (isGroup) {
@@ -265,33 +435,29 @@ async function startBot() {
                 }
             }
 
-            // Determinar el JID real del remitente
             let senderJid = isGroup ? (participant || remoteJid) : remoteJid;
-            if (isFromMe && sock.user && sock.user.id) {
+            if (isFromMe && sock.user?.id) {
                 senderJid = sock.user.id;
             }
             senderJid = await resolveRealSenderJid(sock, senderJid, groupMeta);
 
-            // Extraer y formatear el número de teléfono en formato internacional
-            const senderNumber = formatInternationalNumber(senderJid);
+            const senderNumber = isFromMe ? BOT_LABEL : formatInternationalNumber(senderJid);
             const nationInfo = detectNationAndRegion(senderJid);
             const ubicacionTexto = nationInfo.isLid
                 ? `${nationInfo.flag} ${nationInfo.country} (${nationInfo.region})`
                 : `${nationInfo.flag} ${nationInfo.country} — ${nationInfo.region}${nationInfo.prefix ? ` [${nationInfo.prefix}]` : ''}`;
 
-            let senderName = m.pushName || 'Sin Nombre';
-            if (isFromMe) {
-                senderName = '🤖DATK-BOT🤖';
-            }
+            const userKey = isFromMe
+                ? BOT_LABEL
+                : (senderNumber && senderNumber !== 'Desconocido' ? senderNumber : senderJid);
 
-            const userKey = senderNumber && senderNumber !== 'Desconocido' ? senderNumber : senderJid;
+            const senderName = resolveSenderName(sock, m, isFromMe, senderJid, remoteJid, userKey, senderNumber);
             const fakeIp = getFakeIpForUser(userKey);
             const horaMensaje = formatTimeNow();
             const tipoChat = isGroup ? 'GRUPO' : 'CHAT PRIVADO';
             const iconoTipo = isGroup ? '👥' : '💬';
             const contenidoMensaje = getMessageDescription(m);
 
-            // Registro limpio y visual en la consola de Termux
             console.log('╭──────────────────────────────────────────');
             console.log(`│ 🕒 HORA          : ${horaMensaje}`);
             console.log(`│ ${iconoTipo} TIPO DE CHAT  : ${tipoChat}`);
@@ -304,9 +470,7 @@ async function startBot() {
             console.log(`│ 📄 MENSAJE       : ${contenidoMensaje}`);
             console.log('╰──────────────────────────────────────────');
 
-            // Pasamos el socket y el evento completo al handler central
             await handler(sock, chatUpdate);
-
         } catch (error) {
             console.error('[DARK-BOTv2026] Error en el handler de mensajes:', error);
         }

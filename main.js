@@ -145,7 +145,7 @@ function getMessageDescription(m) {
     // Reacciones
     if (msg.reactionMessage) {
         const emoji = msg.reactionMessage.text || '❌ (sin emoji)';
-        return `[👍 REACCIÓN: ${emoji}]`;
+        return `[${emoji}]`;
     }
 
     // Encuestas

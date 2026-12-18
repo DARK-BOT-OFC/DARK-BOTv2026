@@ -9,11 +9,12 @@ const { smsg } = require('./simple.js');
 require('./database');
 
 // Configuraciones globales iniciales
-global.opts = global.opts || { self: false }; // false = Público, true = Privado (Solo Owner)
+global.opts = global.opts || { modo: 'public', self: false };
 global.owner = global.owner || [];
 global.db = global.db || { chats: {}, users: {} };
 
 const COMANDOS_SIN_REGISTRO = ['reg', 'registrar', 'registro'];
+const COMANDOS_DESBAN = ['unbanchat', 'desbanchat', 'unbanuser', 'desbanuser'];
 
 const commands = new Map();
 const passiveListeners = [];
@@ -103,8 +104,64 @@ const handler = async (sock, chatUpdate) => {
         // Permitir mensajes fromMe si es owner o si el usuario vinculado escribe un comando con prefijo
         if (msg.key?.fromMe && !userIsOwner && !isPrefixedCommand) return;
 
-        // Respetar modo privado (self = true) antes de procesar audios o listeners
-        if (global.opts?.self && !userIsOwner && !isPrefixedCommand) return;
+        // Verificar chats y usuarios baneados
+        let diskBans = { chats: {}, users: {} };
+        try {
+            const bansFile = path.join(__dirname, 'database', 'bans.json');
+            if (fs.existsSync(bansFile)) {
+                diskBans = JSON.parse(fs.readFileSync(bansFile, 'utf-8'));
+            }
+        } catch {}
+
+        const chatBanned = Boolean(global.db?.chats?.[m.chat]?.isBanned || diskBans.chats?.[m.chat]);
+        const userBanned = Boolean(
+            global.db?.users?.[m.sender]?.banned ||
+            diskBans.users?.[m.sender] ||
+            diskBans.users?.[senderNumber]
+        );
+
+        const previewCmd = isPrefixedCommand
+            ? previewText.slice(prefix.length).trim().split(/ +/)[0].toLowerCase()
+            : '';
+        const esComandoDesban = COMANDOS_DESBAN.includes(previewCmd);
+
+        if (!userIsOwner && (chatBanned || userBanned) && !(userIsOwner && esComandoDesban)) {
+            return;
+        }
+
+        // Determinar modo actual ('public', 'admins', 'private')
+        const modoActual = global.opts?.modo || (global.opts?.self ? 'private' : 'public');
+
+        // Bloquear listeners y comandos según el modo activo
+        if (modoActual !== 'public' && !userIsOwner) {
+            let permitirAdmin = false;
+
+            if (modoActual === 'admins' && m.chat.endsWith('@g.us')) {
+                try {
+                    const meta = await sock.groupMetadata(m.chat);
+                    const participant = meta.participants.find(
+                        (p) =>
+                            p.id === m.sender ||
+                            p.jid === m.sender ||
+                            (p.id && p.id.split('@')[0] === senderNumber)
+                    );
+                    permitirAdmin = participant?.admin === 'admin' || participant?.admin === 'superadmin';
+                } catch {
+                    permitirAdmin = false;
+                }
+            }
+
+            if (!permitirAdmin) {
+                if (isPrefixedCommand) {
+                    const aviso =
+                        modoActual === 'admins'
+                            ? '🛡️ *Bot en Modo Admins*\nSolo el propietario y los administradores del grupo pueden usar comandos.'
+                            : '🔒 *Bot en Modo Privado*\nSolo el propietario puede usar el bot en este momento.';
+                    await m.reply(`${aviso}\n\n${BOT_SIGNATURE}`);
+                }
+                return;
+            }
+        }
 
         global.db.chats = global.db.chats || {};
         if (!global.db.chats[m.chat]) {
@@ -156,37 +213,66 @@ const handler = async (sock, chatUpdate) => {
             if (['enable', 'disable', 'enableautosticker', 'disableautosticker'].includes(commandName)) {
                 await sock.sendMessage(
                     m.chat,
-                    { text: '*                      ¯⁠\⁠_⁠(⁠ツ⁠)⁠_⁠/⁠¯ 𝐸𝑠𝑡𝑎 𝑓𝑢𝑛𝑐𝑖ó𝑛 𝑛𝑜 𝑠𝑒 𝑝𝑢𝑒𝑑𝑒 𝑢𝑠𝑎𝑟 𝑎𝑞𝑢í,\n𝑠𝑜𝑙𝑜 𝑒𝑠𝑡á 𝑑𝑖𝑠𝑝𝑜𝑛𝑖𝑏𝑙𝑒 𝑒𝑛 𝑔𝑟𝑢𝑝𝑜𝑠.*' },
+                    {
+                        text:
+                            '*                      ¯\\_(ツ)_/¯ 𝐸𝑠𝑡𝑎 𝑓𝑢𝑛𝑐𝑖ó𝑛 𝑛𝑜 𝑠𝑒 𝑝𝑢𝑒𝑑𝑒 𝑢𝑠𝑎𝑟 𝑎𝑞𝑢í,\n𝑠𝑜𝑙𝑜 𝑒𝑠𝑡á 𝑑𝑖𝑠𝑝𝑜𝑛𝑖𝑏𝑙𝑒 𝑒𝑛 𝑔𝑟𝑢𝑝𝑜𝑠.*\n\n' +
+                            `${BOT_SIGNATURE}`
+                    },
                     { quoted: m }
                 );
                 return;
             }
-            await m.reply(`ಠ⁠_⁠ಠ 𝐷𝐴𝑅𝐾-𝐵𝑂𝑇 𝑛𝑜 𝑟𝑒𝑐𝑜𝑛𝑜𝑐𝑒 𝑒𝑙 𝑐𝑜𝑚𝑎𝑛𝑑𝑜 .${commandName},\n𝑝𝑎𝑟𝑎 𝑣𝑒𝑟 𝑙𝑜𝑠 𝑐𝑜𝑚𝑎𝑛𝑑𝑜𝑠 𝑢𝑠𝑎:\n> .𝑚𝑒𝑛𝑢`);
+            await m.reply(
+                `ಠ_ಠ 𝐷𝐴𝑅𝐾-𝐵𝑂𝑇 𝑛𝑜 𝑟𝑒𝑐𝑜𝑛𝑜𝑐𝑒 𝑒𝑙 𝑐𝑜𝑚𝑎𝑛𝑑𝑜 .${commandName},\n𝑝𝑎𝑟𝑎 𝑣𝑒𝑟 𝑙𝑜𝑠 𝑐𝑜𝑚𝑎𝑛𝑑𝑜𝑠 𝑢𝑠𝑎:\n> .𝑚𝑒𝑛𝑢\n\n${BOT_SIGNATURE}`
+            );
             return;
         }
 
         if (command.rowner && !userIsOwner) {
-            await m.reply(`⚠️ (⁠●⁠_⁠_⁠●⁠) 𝑁𝑜 𝑡𝑖𝑒𝑛𝑒𝑠 𝑝𝑒𝑟𝑚𝑖𝑠𝑜 𝑝𝑎𝑟𝑎 𝑒𝑠𝑡𝑒 𝑐𝑜𝑚𝑎𝑛𝑑𝑜,\n𝑠𝑜𝑙𝑜 𝑒𝑙 𝑝𝑟𝑜𝑝𝑖𝑒𝑡𝑎𝑟𝑖𝑜 𝑝𝑢𝑒𝑑𝑒 𝑢𝑠𝑎𝑟𝑙𝑜.`);
-
+            await m.reply(
+                `⚠️ (●_●) 𝑁𝑜 𝑡𝑖𝑒𝑛𝑒𝑠 𝑝𝑒𝑟𝑚𝑖𝑠𝑜 𝑝𝑎𝑟𝑎 𝑒𝑠𝑡𝑒 𝑐𝑜𝑚𝑎𝑛𝑑𝑜,\n𝑠𝑜𝑙𝑜 𝑒𝑙 𝑝𝑟𝑜𝑝𝑖𝑒𝑡𝑎𝑟𝑖𝑜 𝑝𝑢𝑒𝑑𝑒 𝑢𝑠𝑎𝑟𝑙𝑜.\n\n${BOT_SIGNATURE}`
+            );
             return;
         }
 
         const esComandoLibre = COMANDOS_SIN_REGISTRO.includes(commandName);
         if (!esComandoLibre && !userIsOwner && !(await estaRegistrado(m.sender, sock))) {
+            const captionRegistro =
+                `╭─❲ 𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ ❭─▰\n` +
+                `│ 🔒 *REGISTRO REQUERIDO*\n` +
+                `│ Aún no estás registrado para usar\n` +
+                `│ los comandos del bot.\n` +
+                `│\n` +
+                `│ 📌 *Formato exacto:*\n` +
+                `│ *.reg TuNombre.TuEdad*\n` +
+                `│ *(Usa un punto y sin espacios)*\n` +
+                `│\n` +
+                `│ ✅ *Ejemplo:* .reg Carlos.22\n` +
+                `│ ❌ *Incorrecto:* .reg Carlos 22\n` +
+                `╰─────────────────▰\n` +
+                `${BOT_SIGNATURE}`;
+
+            const imgPath = path.join(__dirname, 'galeria', 'offregistro.jpg');
+
+            if (fs.existsSync(imgPath)) {
+                try {
+                    const imgBuffer = fs.readFileSync(imgPath);
+                    return await sock.sendMessage(
+                        m.chat,
+                        {
+                            image: imgBuffer,
+                            caption: captionRegistro
+                        },
+                        { quoted: m }
+                    );
+                } catch (err) {
+                    console.error('[REGISTRO IMG] Error enviando galeria/offregistro.jpg:', err.message);
+                }
+            }
+
             return await sock.sendMessage(
                 m.chat,
-                {
-                    text:
-                        `╭─❲ 𝕯𐊅ℜ𝖐-𝕭𝖔𝖙⍉ꤲ ❭─▰\n` +
-                        `│ 🔒 *ACCESO RESTRINGIDO*\n` +
-                        `│ Debes registrarte para usar\n` +
-                        `│ los comandos del bot.\n` +
-                        `│\n` +
-                        `│ 📌 *Usa:* .reg Nombre.Edad\n` +
-                        `│ 📝 *Ej:* .reg Carlos.22\n` +
-                        `╰─────────────────▰\n` +
-                        `${BOT_SIGNATURE}`
-                },
+                { text: captionRegistro },
                 { quoted: m }
             );
         }

@@ -1,93 +1,207 @@
+const MAX_WARNINGS = 3;
+
+let BOT_SIGNATURE = '';
+try {
+    ({ BOT_SIGNATURE = '' } = require('../config/botSignature'));
+} catch (e) {
+    console.warn('[ANTILINK] No se pudo cargar ../config/botSignature:', e.message);
+}
+
+function withSignature(text) {
+    const sig = String(BOT_SIGNATURE || '').trim();
+    return sig ? `${text}\n\n${sig}` : text;
+}
+
+// Expresión amplia para URLs, invitaciones, canales, redes sociales y dominios
+const linkRegex = new RegExp(
+    [
+        // Protocolos o www con cualquier dominio
+        '(?:https?:\\/\\/|www\\.)[\\w\\-]+(?:\\.[\\w\\-]+)+(?:[\\/#?][^\\s]*)?',
+        // WhatsApp (grupos, canales, enlaces directos, comunidades)
+        '(?:chat\\.)?whatsapp\\.com\\/(?:invite\\/|channel\\/)?[0-9A-Za-z_-]{6,}',
+        '(?:wa\\.me|api\\.whatsapp\\.com)\\/[0-9A-Za-z_+\\-?=&]+',
+        // Telegram (usuarios, canales, grupos, enlaces de invitación / joinchat)
+        '(?:t\\.me|telegram\\.me|telegram\\.dog|tx\\.me)\\/(?:joinchat\\/|\\+)?[0-9A-Za-z_\\-\\/]+',
+        // Discord (invitaciones, servidores, canales, webhooks)
+        '(?:discord\\.gg|discord\\.com\\/invite|discordapp\\.com\\/invite|discord\\.com\\/channels|ptb\\.discord\\.com\\/invite|canary\\.discord\\.com\\/invite)\\/[0-9A-Za-z\\-_\\/]+',
+        // Redes sociales, streaming, mensajería y plataformas
+        '(?:youtu\\.be|youtube\\.com|m\\.youtube\\.com)\\/(?:watch|shorts|live|channel|c|user|@)?[0-9A-Za-z_\\-?=&\\/]*',
+        '(?:vm\\.|vt\\.|www\\.|m\\.)?tiktok\\.com\\/[0-9A-Za-z_@.\\-\\/?=&]+',
+        '(?:www\\.)?instagram\\.com\\/(?:p|reel|reels|tv|stories|channel)?\\/?[0-9A-Za-z_.-\\/]*',
+        '(?:www\\.|m\\.|web\\.)?(?:facebook\\.com|fb\\.watch|fb\\.gg)\\/[0-9A-Za-z_.-\\/?=&]+',
+        '(?:www\\.|mobile\\.)?(?:twitter\\.com|x\\.com)\\/[0-9A-Za-z_\\-\\/]+',
+        '(?:www\\.|m\\.)?(?:twitch\\.tv|kick\\.com|trovo\\.live)\\/[0-9A-Za-z_\\-\\/]+',
+        '(?:www\\.|old\\.|v\\.)?reddit\\.com\\/(?:r|u|user|s)\\/[0-9A-Za-z_\\-\\/]+',
+        '(?:www\\.)?(?:threads\\.net|snapchat\\.com|t\\.snapchat\\.com|kwai\\.com|pinterest\\.com|pin\\.it|linkedin\\.com|bsky\\.app|mastodon\\.social|vk\\.com|ok\\.ru|line\\.me|signal\\.group|matrix\\.to)\\/[0-9A-Za-z_@.\\-\\/?=&]+',
+        // Dominios sueltos comunes sin http/www
+        '\\b[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.(?:com|net|org|edu|gov|mil|co|es|ve|me|io|info|biz|cc|xyz|tv|gg|to|ly|gl|be|app|dev|site|online|store|shop|pro|link|click|live|news|ar|mx|cl|pe|br|us|uk)\\b'
+    ].join('|'),
+    'i'
+);
+
+const OWNER_NUMBERS = new Set(['584123261234']);
+const OWNER_LIDS = new Set(['28510563336305']);
+
+function extractDigits(jid = '') {
+    return String(jid).split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
+}
+
+function extractText(msg = {}) {
+    return (
+        msg.conversation ||
+        msg.extendedTextMessage?.text ||
+        msg.imageMessage?.caption ||
+        msg.videoMessage?.caption ||
+        msg.documentWithCaptionMessage?.message?.documentMessage?.caption ||
+        msg.ephemeralMessage?.message?.conversation ||
+        msg.ephemeralMessage?.message?.extendedTextMessage?.text ||
+        msg.viewOnceMessage?.message?.imageMessage?.caption ||
+        msg.viewOnceMessage?.message?.videoMessage?.caption ||
+        msg.viewOnceMessageV2?.message?.imageMessage?.caption ||
+        msg.viewOnceMessageV2?.message?.videoMessage?.caption ||
+        ''
+    );
+}
+
 module.exports = {
     command: [],
-    help: ['antilink (automático)'],
+    help: ['antilink (automático - 3 advertencias)'],
     tags: ['group'],
 
     onLoad(sock) {
         if (!sock || typeof sock.ev?.on !== 'function') return;
 
-        // Expresión regular mejorada para detectar CUALQUIER enlace web, redes sociales, dominios o URLs
-        const linkRegex = /(https?:\/\/|www\.)[\w\-]+(\.[\w\-]+)+[/#?]?.*|(chat\.whatsapp\.com\/[0-9A-Za-z]{20,24}|whatsapp\.com\/channel\/[0-9A-Za-z]{20,24}|youtu\.be\/|youtube\.com\/|facebook\.com\/|instagram\.com\/|tiktok\.com\/|t\.me\/|telegram\.me\/|[a-zA-Z0-9][-a-zA-Z0-9]*\.(com|net|org|edu|gov|mil|co|es|ve|me|io|info|biz|cc|xyz)\b)/i;
-
         sock.ev.on('messages.upsert', async ({ messages, type }) => {
             try {
                 if (type !== 'notify') return;
-                const m = messages[0];
-                if (!m || !m.message || m.key.fromMe) return;
+                const m = messages?.[0];
+                if (!m || !m.message || m.key?.fromMe) return;
 
-                const jid = m.key.remoteJid;
-                // Solo actuar en grupos
+                const jid = m.key?.remoteJid;
                 if (!jid || !jid.endsWith('@g.us')) return;
 
-                // Verificar si el antilink está activado en la base de datos del grupo
-                if (!global.db?.chats?.[jid]?.antilink) return;
+                const chatDb = global.db?.chats?.[jid];
+                if (!chatDb?.antilink) return;
 
-                // Extraer el texto del mensaje
-                const msg = m.message;
-                const text = msg.conversation || 
-                             msg.extendedTextMessage?.text || 
-                             msg.imageMessage?.caption || 
-                             msg.videoMessage?.caption || '';
-
+                const text = extractText(m.message);
                 if (!text || !linkRegex.test(text)) return;
 
-                const senderJid = m.key.participant || m.participant || jid;
-                const cleanNumber = senderJid.replace(/[^0-9]/g, '');
+                const senderJid = m.key.participant || m.participant || '';
+                const altJid = m.key.participantAlt || '';
+                const senderDigits = extractDigits(senderJid);
+                const altDigits = extractDigits(altJid);
 
-                // Comprobar metadatos del grupo
                 const groupMetadata = await sock.groupMetadata(jid).catch(() => null);
                 if (!groupMetadata) return;
 
                 const participants = groupMetadata.participants || [];
-                const groupAdmins = participants.filter(p => p.admin).map(p => p.id.replace(/[^0-9]/g, ''));
+                const adminIds = new Set();
+                for (const p of participants) {
+                    if (!p.admin) continue;
+                    if (p.id) adminIds.add(extractDigits(p.id));
+                    if (p.jid) adminIds.add(extractDigits(p.jid));
+                    if (p.lid) adminIds.add(extractDigits(p.lid));
+                }
 
-                // Si el remitente es administrador, ignorar
-                if (groupAdmins.includes(cleanNumber)) return;
+                // Ignorar administradores
+                if (
+                    (senderDigits && adminIds.has(senderDigits)) ||
+                    (altDigits && adminIds.has(altDigits))
+                ) {
+                    return;
+                }
 
-                // Validación limpia del número del bot usando el formato correcto de Baileys
-                const botNumber = sock.user && sock.user.id ? sock.user.id.replace(/[^0-9]/g, '').split(':')[0] : '';
-                const senderIsBot = cleanNumber === botNumber;
-                
-                if (senderIsBot) return;
+                // Ignorar dueños configurados
+                if (
+                    OWNER_NUMBERS.has(senderDigits) ||
+                    OWNER_NUMBERS.has(altDigits) ||
+                    OWNER_LIDS.has(senderDigits) ||
+                    OWNER_LIDS.has(altDigits)
+                ) {
+                    return;
+                }
 
-                // Extraer la descripción del grupo para las reglas
-                const groupDesc = groupMetadata?.desc ? groupMetadata.desc.trim() : 'Sin descripción establecida.';
+                // Ignorar al propio bot
+                const botDigits = extractDigits(sock.user?.id || '');
+                const botLidDigits = extractDigits(sock.user?.lid || '');
+                if (
+                    (botDigits && (senderDigits === botDigits || altDigits === botDigits)) ||
+                    (botLidDigits && (senderDigits === botLidDigits || altDigits === botLidDigits))
+                ) {
+                    return;
+                }
 
-                // 1. Eliminar el mensaje con el enlace
+                const mentionJid = senderJid || altJid || jid;
+                const displayTag = senderDigits || altDigits || 'usuario';
+                const warnKey = altDigits || senderDigits || mentionJid;
+
+                if (!chatDb.antilinkWarns || typeof chatDb.antilinkWarns !== 'object') {
+                    chatDb.antilinkWarns = {};
+                }
+                const currentWarns = (Number(chatDb.antilinkWarns[warnKey]) || 0) + 1;
+                chatDb.antilinkWarns[warnKey] = currentWarns;
+
+                // 1. Eliminar siempre el mensaje con el enlace
                 try {
                     await sock.sendMessage(jid, { delete: m.key });
                 } catch (e) {
                     console.error('[ANTILINK] Error al borrar mensaje:', e);
                 }
 
-                // 2. Enviar la alerta estética con las reglas y la expulsión
-                const alertaTexto = 
+                const remaining = Math.max(0, MAX_WARNINGS - currentWarns);
+                const groupDesc = groupMetadata?.desc ? groupMetadata.desc.trim() : 'Sin descripción establecida.';
+
+                // 2. Advertencia (1/3 y 2/3) con BOT_SIGNATURE al final
+                if (currentWarns < MAX_WARNINGS) {
+                    const avisoTexto = withSignature(
+`╭━━━━━━━━━━━━━━━━━━━━╮
+┃  ⚠️ *ADVERTENCIA ANTI-LINK* ⚠️
+╰━━━━━━━━━━━━━━━━━━━━╯
+
+👤 *Usuario:* @${displayTag}
+🚫 *Motivo:* Envío de enlaces prohibidos (WhatsApp, Telegram, Discord, redes o URLs).
+📊 *Advertencia:* ${currentWarns}/${MAX_WARNINGS}
+⏳ *Oportunidades restantes:* ${remaining}
+
+📌 _A la 3.ª advertencia serás expulsado del grupo._`
+                    );
+
+                    await sock.sendMessage(jid, {
+                        text: avisoTexto,
+                        mentions: [mentionJid]
+                    });
+                    return;
+                }
+
+                // 3. Expulsión (3/3) con BOT_SIGNATURE al final
+                delete chatDb.antilinkWarns[warnKey];
+
+                const alertaTexto = withSignature(
 `╭━━━━━━━━━━━━━━━━━━━━╮
 ┃  🚫 *¡ANTI-LINK ACTIVADO!* 🚫
 ╰━━━━━━━━━━━━━━━━━━━━╯
 
-👤 *Usuario:* @${cleanNumber}
-⚠️ *Motivo:* Envío de enlaces prohibidos.
+👤 *Usuario:* @${displayTag}
+⚠️ *Motivo:* Acumuló ${MAX_WARNINGS}/${MAX_WARNINGS} advertencias por enlaces prohibidos.
 
 📜 *REGLAS DEL GRUPO:*
 ${groupDesc}
 
-💀 *Estado:* Estás expulsado por marico. 
+💀 *Estado:* Expulsado del grupo.
 
-📌 _Las normas se respetan._`;
+📌 _Las normas se respetan._`
+                );
 
                 await sock.sendMessage(jid, {
                     text: alertaTexto,
-                    mentions: [senderJid]
+                    mentions: [mentionJid]
                 });
 
-                // 3. Expulsar al usuario infractor del grupo
                 try {
-                    await sock.groupParticipantsUpdate(jid, [senderJid], 'remove');
+                    await sock.groupParticipantsUpdate(jid, [mentionJid], 'remove');
                 } catch (e) {
                     console.error('[ANTILINK] Error al expulsar usuario:', e);
                 }
-
             } catch (err) {
                 console.error('[ANTILINK PLUGIN ERROR]:', err);
             }

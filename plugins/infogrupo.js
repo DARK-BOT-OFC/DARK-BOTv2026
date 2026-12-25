@@ -132,6 +132,8 @@ module.exports = {
             const chatDb = global.db?.chats?.[jid] || {};
             const bienvenidaState = chatDb.welcome ? '🟢 Activada' : '🔴 Desactivada';
             const antilinkState = chatDb.antilink ? '🟢 Activado' : '🔴 Desactivado';
+            const antiverState = chatDb.antiver ? '🟢 Activado' : '🔴 Desactivado';
+            const antiafkState = chatDb.antiafk ? '🟢 Activado' : '🔴 Desactivado';
             const chatState = metadata?.announce ? '🔒 Cerrado (Solo admins)' : '🔓 Abierto';
             const desc = metadata?.desc ? metadata.desc.trim() : '_Sin descripción_';
 
@@ -153,6 +155,8 @@ module.exports = {
                 '*CONFIGURACIÓN DEL BOT*',
                 `• *Bienvenida:* ${bienvenidaState}`,
                 `• *Antilink:* ${antilinkState}`,
+                `• *Antiver:* ${antiverState}`,
+                `• *Anti-AFK* ${antiafkState}`,
                 '',
                 `🔗 *Enlace:*\n${inviteLink}`,
                 '',

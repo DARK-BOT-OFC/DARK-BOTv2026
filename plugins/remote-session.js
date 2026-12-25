@@ -64,28 +64,23 @@ function rebuildCommandIndex() {
 
     const files = fs.readdirSync(pluginsDir).filter((f) => f.endsWith('.js') && f !== path.basename(__filename));
     for (const file of files) {
-        try {
-            const fullPath = path.join(pluginsDir, file);
-            delete require.cache[require.resolve(fullPath)];
-            const mod = require(fullPath);
-            if (!mod) continue;
+        const fullPath = path.join(pluginsDir, file);
+        const mod = require(fullPath);
+        if (!mod) continue;
 
-            const hasRunner =
-                typeof mod.run === 'function' ||
-                typeof mod.execute === 'function' ||
-                typeof mod === 'function';
-            if (!hasRunner) continue;
+        const hasRunner =
+            typeof mod.run === 'function' ||
+            typeof mod.execute === 'function' ||
+            typeof mod === 'function';
+        if (!hasRunner) continue;
 
-            const entries = collectCommandNames(mod, file);
-            for (const entry of entries) {
-                if (entry instanceof RegExp) {
-                    map.set(entry.toString(), { regex: entry, mod });
-                } else {
-                    map.set(entry, { mod });
-                }
+        const entries = collectCommandNames(mod, file);
+        for (const entry of entries) {
+            if (entry instanceof RegExp) {
+                map.set(entry.toString(), { regex: entry, mod });
+            } else {
+                map.set(entry, { mod });
             }
-        } catch (err) {
-            console.error(`[REMOTE-CONTROL] Error indexando ${file}:`, err.message);
         }
     }
     return map;
@@ -132,15 +127,11 @@ function getSessionsForGroup(groupJid) {
 
 function createMirroredGroupSock(sock, targetGroupJid, ownerPrivateJid, capturedOutputs) {
     const mirrorToPrivate = async (content) => {
-        try {
-            if (!content || typeof content !== 'object') return;
-            const copy = { ...content };
-            delete copy.mentions;
-            const sent = await sock.sendMessage(ownerPrivateJid, copy);
-            if (sent?.key?.id) markSetId(mirroredOutgoingIds, sent.key.id);
-        } catch (e) {
-            console.error('[REMOTE MIRROR ERROR]:', e.message);
-        }
+        if (!content || typeof content !== 'object') return;
+        const copy = { ...content };
+        delete copy.mentions;
+        const sent = await sock.sendMessage(ownerPrivateJid, copy);
+        if (sent?.key?.id) markSetId(mirroredOutgoingIds, sent.key.id);
     };
 
     return new Proxy(sock, {
@@ -323,55 +314,51 @@ async function mirrorGroupMessageToOwners(sock, rawMsg) {
 
         const header = `👥 *[${w.groupSubject}]* — *${senderName}* (${senderNum})`;
 
-        try {
-            if (detectedMedia && typeof m.download === 'function') {
-                const buffer = await m.download();
-                if (buffer) {
-                    let payload = null;
-                    if (detectedMedia === 'imageMessage') {
-                        payload = { image: buffer, caption: `${header}${captionOrText ? `\n💬 ${captionOrText}` : ''}` };
-                    } else if (detectedMedia === 'videoMessage') {
-                        payload = { video: buffer, caption: `${header}${captionOrText ? `\n💬 ${captionOrText}` : ''}` };
-                    } else if (detectedMedia === 'audioMessage') {
-                        const isPtt = Boolean(msgContent.audioMessage?.ptt);
-                        const mime = msgContent.audioMessage?.mimetype || 'audio/ogg; codecs=opus';
-                        await sock.sendMessage(ownerPrivateJid, { text: `${header}\n🎙️ _Nota de voz / audio_` });
-                        payload = { audio: buffer, mimetype: mime, ptt: isPtt };
-                    } else if (detectedMedia === 'stickerMessage') {
-                        await sock.sendMessage(ownerPrivateJid, { text: `${header}\n🏷️ _Sticker_` });
-                        payload = { sticker: buffer };
-                    } else if (detectedMedia === 'documentMessage') {
-                        const fileName = msgContent.documentMessage?.fileName || 'archivo';
-                        const mime = msgContent.documentMessage?.mimetype || 'application/octet-stream';
-                        payload = {
-                            document: buffer,
-                            fileName,
-                            mimetype: mime,
-                            caption: `${header}${captionOrText ? `\n💬 ${captionOrText}` : ''}`
-                        };
-                    }
+        if (detectedMedia && typeof m.download === 'function') {
+            const buffer = await m.download();
+            if (buffer) {
+                let payload = null;
+                if (detectedMedia === 'imageMessage') {
+                    payload = { image: buffer, caption: `${header}${captionOrText ? `\n💬 ${captionOrText}` : ''}` };
+                } else if (detectedMedia === 'videoMessage') {
+                    payload = { video: buffer, caption: `${header}${captionOrText ? `\n💬 ${captionOrText}` : ''}` };
+                } else if (detectedMedia === 'audioMessage') {
+                    const isPtt = Boolean(msgContent.audioMessage?.ptt);
+                    const mime = msgContent.audioMessage?.mimetype || 'audio/ogg; codecs=opus';
+                    await sock.sendMessage(ownerPrivateJid, { text: `${header}\n🎙️ _Nota de voz / audio_` });
+                    payload = { audio: buffer, mimetype: mime, ptt: isPtt };
+                } else if (detectedMedia === 'stickerMessage') {
+                    await sock.sendMessage(ownerPrivateJid, { text: `${header}\n🏷️ _Sticker_` });
+                    payload = { sticker: buffer };
+                } else if (detectedMedia === 'documentMessage') {
+                    const fileName = msgContent.documentMessage?.fileName || 'archivo';
+                    const mime = msgContent.documentMessage?.mimetype || 'application/octet-stream';
+                    payload = {
+                        document: buffer,
+                        fileName,
+                        mimetype: mime,
+                        caption: `${header}${captionOrText ? `\n💬 ${captionOrText}` : ''}`
+                    };
+                }
 
-                    if (payload) {
-                        const sent = await sock.sendMessage(ownerPrivateJid, payload);
-                        if (sent?.key?.id) markSetId(mirroredOutgoingIds, sent.key.id);
-                        continue;
-                    }
+                if (payload) {
+                    const sent = await sock.sendMessage(ownerPrivateJid, payload);
+                    if (sent?.key?.id) markSetId(mirroredOutgoingIds, sent.key.id);
+                    continue;
                 }
             }
+        }
 
-            if (captionOrText) {
-                const sent = await sock.sendMessage(ownerPrivateJid, {
-                    text: `${header}\n💬 ${captionOrText}`
-                });
-                if (sent?.key?.id) markSetId(mirroredOutgoingIds, sent.key.id);
-            } else {
-                const sent = await sock.sendMessage(ownerPrivateJid, {
-                    text: `${header}\n📎 _Actividad / mensaje sin texto en el grupo_`
-                });
-                if (sent?.key?.id) markSetId(mirroredOutgoingIds, sent.key.id);
-            }
-        } catch (err) {
-            console.error('[GROUP MIRROR MSG ERROR]:', err.message);
+        if (captionOrText) {
+            const sent = await sock.sendMessage(ownerPrivateJid, {
+                text: `${header}\n💬 ${captionOrText}`
+            });
+            if (sent?.key?.id) markSetId(mirroredOutgoingIds, sent.key.id);
+        } else {
+            const sent = await sock.sendMessage(ownerPrivateJid, {
+                text: `${header}\n📎 _Actividad / mensaje sin texto en el grupo_`
+            });
+            if (sent?.key?.id) markSetId(mirroredOutgoingIds, sent.key.id);
         }
     }
 }
@@ -394,14 +381,10 @@ async function mirrorGroupParticipantsUpdate(sock, update) {
         .join(', ');
 
     for (const w of watchers) {
-        try {
-            const sent = await sock.sendMessage(w.ownerJid, {
-                text: `👥 *[${w.groupSubject}]*\n${label}: ${users || 'Participante'}`
-            });
-            if (sent?.key?.id) markSetId(mirroredOutgoingIds, sent.key.id);
-        } catch (err) {
-            console.error('[GROUP MIRROR PARTICIPANTS ERROR]:', err.message);
-        }
+        const sent = await sock.sendMessage(w.ownerJid, {
+            text: `👥 *[${w.groupSubject}]*\n${label}: ${users || 'Participante'}`
+        });
+        if (sent?.key?.id) markSetId(mirroredOutgoingIds, sent.key.id);
     }
 }
 
@@ -421,14 +404,10 @@ async function mirrorGroupMetadataUpdate(sock, updates) {
         const bodyText = details.length ? details.join('\n') : '⚙️ Configuración del grupo actualizada';
 
         for (const w of watchers) {
-            try {
-                const sent = await sock.sendMessage(w.ownerJid, {
-                    text: `👥 *[${w.groupSubject}]*\n${bodyText}`
-                });
-                if (sent?.key?.id) markSetId(mirroredOutgoingIds, sent.key.id);
-            } catch (err) {
-                console.error('[GROUP MIRROR META ERROR]:', err.message);
-            }
+            const sent = await sock.sendMessage(w.ownerJid, {
+                text: `👥 *[${w.groupSubject}]*\n${bodyText}`
+            });
+            if (sent?.key?.id) markSetId(mirroredOutgoingIds, sent.key.id);
         }
     }
 }
@@ -565,13 +544,21 @@ module.exports = {
             });
             commandIndex = rebuildCommandIndex();
 
-            return m.reply(
-                `🕵️ *Sesión remota activa*\n` +
-                `📌 Grupo: *${target.subject}*\n` +
-                `• Todo el movimiento del grupo se reflejará aquí en tiempo real.\n` +
-                `• Todo comando se ejecuta en el grupo con la configuración del grupo.\n` +
-                `• Usa \`${PREFIX}gexit\` para cerrar la sesión.`
-            );
+            const formattedConnect = [
+                `🕵️ *SESIÓN REMOTA ACTIVADA*`,
+                ``,
+                `📌 *Grupo:* ${target.subject}`,
+                `👥 *Miembros:* ${target.participants?.length || 0}`,
+                ``,
+                `⚙️ *Cómo opera ahora:*`,
+                `• Comandos (\`${PREFIX}...\`) → Se ejecutan en el grupo y se reflejan aquí.`,
+                `• Texto normal → Se envía al grupo como mensaje del bot.`,
+                `• Movimiento del grupo → Mensajes, archivos y eventos llegan aquí en vivo.`,
+                ``,
+                `🛑 *Salir:* \`${PREFIX}gexit\``
+            ].join('\n');
+
+            return m.reply(formattedConnect);
         }
 
         if (commandName === 'gexit' || commandName === 'gdisconnect') {

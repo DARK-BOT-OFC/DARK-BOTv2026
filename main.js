@@ -1,6 +1,8 @@
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion } = require('@whiskeysockets/baileys');
 const { Boom } = require('@hapi/boom');
 const readline = require('readline');
+const fs = require('fs');
+const path = require('path');
 const pino = require('pino');
 const PhoneNumber = require('awesome-phonenumber');
 const handler = require('./handler');
@@ -11,11 +13,56 @@ const rl = readline.createInterface({ input: process.stdin, output: process.stdo
 const question = (text) => new Promise((resolve) => rl.question(text, resolve));
 
 const BOT_LABEL = 'DARK-BOT🤖';
+const LID_CACHE_FILE = path.join(__dirname, 'sesion_bot', 'lid_pn_cache.json');
 
-// Mapa en memoria para asignar una IP falsa distinta a cada persona
+// Mapas en memoria
 const fakeIpByUser = new Map();
-// Caché en memoria de nombres por JID/número para chats privados
 const pushNameCache = new Map();
+const lidToPnMap = new Map();
+
+function loadLidCache() {
+    try {
+        if (!fs.existsSync(LID_CACHE_FILE)) return;
+        const raw = JSON.parse(fs.readFileSync(LID_CACHE_FILE, 'utf8'));
+        for (const [lid, pn] of Object.entries(raw || {})) {
+            if (lid && pn) lidToPnMap.set(normalizeId(lid), normalizeDigits(pn));
+        }
+    } catch {}
+}
+
+function saveLidCache() {
+    try {
+        fs.mkdirSync(path.dirname(LID_CACHE_FILE), { recursive: true });
+        const obj = Object.fromEntries(lidToPnMap.entries());
+        fs.writeFileSync(LID_CACHE_FILE, JSON.stringify(obj, null, 2));
+    } catch {}
+}
+
+function normalizeId(raw) {
+    if (!raw) return '';
+    return String(raw).split(':')[0].trim().toLowerCase();
+}
+
+function normalizeDigits(raw) {
+    if (!raw) return '';
+    const part = String(raw).split('@')[0].split(':')[0];
+    return part.replace(/[^0-9]/g, '');
+}
+
+function rememberLidPnMapping(lid, pnOrJid) {
+    const cleanLid = normalizeId(lid);
+    const digits = normalizeDigits(pnOrJid);
+    if (!cleanLid || !digits) return;
+    // Evitar guardar un LID como si fuera PN
+    if (digits.length >= 15 && String(pnOrJid).includes('@lid')) return;
+    const prev = lidToPnMap.get(cleanLid);
+    if (prev !== digits) {
+        lidToPnMap.set(cleanLid, digits);
+        saveLidCache();
+    }
+}
+
+loadLidCache();
 
 function getFakeIpForUser(userKey) {
     if (fakeIpByUser.has(userKey)) {
@@ -35,15 +82,6 @@ function getFakeIpForUser(userKey) {
     return ip;
 }
 
-function extractDigits(rawJid) {
-    if (!rawJid) return '';
-    let cleanPart = String(rawJid).split('@')[0];
-    if (cleanPart.includes(':')) {
-        cleanPart = cleanPart.split(':')[0];
-    }
-    return cleanPart.replace(/[^0-9]/g, '');
-}
-
 function isLidOrChannelJid(rawJid) {
     if (!rawJid) return false;
     return rawJid.endsWith('@lid') || rawJid.endsWith('@newsletter') || rawJid.endsWith('@broadcast');
@@ -51,11 +89,11 @@ function isLidOrChannelJid(rawJid) {
 
 function formatInternationalNumber(rawJid) {
     if (!rawJid) return 'Desconocido';
-    const digits = extractDigits(rawJid);
-    if (!digits) return isLidOrChannelJid(rawJid) ? 'ID: Desconocido' : 'Desconocido';
+    const digits = normalizeDigits(rawJid);
+    if (!digits) return isLidOrChannelJid(rawJid) ? 'LID: Desconocido' : 'Desconocido';
 
     if (isLidOrChannelJid(rawJid)) {
-        return `ID:${digits}`;
+        return `LID:${digits}`;
     }
 
     if (digits.length < 7 || digits.length > 15) {
@@ -70,28 +108,94 @@ function formatInternationalNumber(rawJid) {
     }
 }
 
+function indexGroupParticipants(groupMeta) {
+    if (!groupMeta?.participants?.length) return;
+    for (const p of groupMeta.participants) {
+        const candidates = [p.id, p.jid, p.lid, p.pn].filter(Boolean);
+        const phoneDigits =
+            normalizeDigits(p.phoneNumber) ||
+            candidates
+                .map((c) => (!String(c).endsWith('@lid') ? normalizeDigits(c) : ''))
+                .find((d) => d && d.length >= 7 && d.length <= 15);
+
+        if (!phoneDigits) continue;
+        for (const c of candidates) {
+            if (String(c).endsWith('@lid')) {
+                rememberLidPnMapping(c, phoneDigits);
+            }
+        }
+    }
+}
+
 async function resolveRealSenderJid(sock, rawJid, groupMeta = null) {
     if (!rawJid) return rawJid;
-    if (!rawJid.endsWith('@lid')) return rawJid;
+    if (groupMeta) indexGroupParticipants(groupMeta);
 
+    const cleanTarget = normalizeId(rawJid);
+    const digitsTarget = normalizeDigits(rawJid);
+
+    if (!rawJid.endsWith('@lid')) {
+        return rawJid;
+    }
+
+    // 1. Caché local (memoria / disco)
+    const cachedDigits = lidToPnMap.get(cleanTarget) || lidToPnMap.get(digitsTarget);
+    if (cachedDigits) {
+        return `${cachedDigits}@s.whatsapp.net`;
+    }
+
+    // 2. Mapeo interno de Signal / Baileys
     try {
-        if (sock.signalRepository?.lidMapping?.getPNForLID) {
-            const pn = await sock.signalRepository.lidMapping.getPNForLID(rawJid);
-            if (pn) return pn;
+        const mapping = sock.signalRepository?.lidMapping;
+        if (mapping?.getPNForLID) {
+            const pn = await mapping.getPNForLID(rawJid);
+            if (pn) {
+                const pnDigits = normalizeDigits(pn);
+                if (pnDigits && !String(pn).endsWith('@lid')) {
+                    rememberLidPnMapping(rawJid, pnDigits);
+                    return `${pnDigits}@s.whatsapp.net`;
+                }
+            }
         }
     } catch {}
 
+    // 3. Metadatos del grupo
     if (groupMeta?.participants?.length) {
-        const cleanTarget = rawJid.split(':')[0];
         const found = groupMeta.participants.find((p) => {
-            const pId = p.id ? p.id.split(':')[0] : '';
-            const pLid = p.lid ? p.lid.split(':')[0] : '';
-            return pId === cleanTarget || pLid === cleanTarget;
+            const pId = normalizeId(p.id);
+            const pLid = normalizeId(p.lid);
+            const pJid = normalizeId(p.jid);
+            return (
+                pId === cleanTarget ||
+                pLid === cleanTarget ||
+                pJid === cleanTarget ||
+                normalizeDigits(p.id) === digitsTarget ||
+                normalizeDigits(p.lid) === digitsTarget
+            );
         });
-        if (found?.jid && !found.jid.endsWith('@lid')) return found.jid;
-        if (found?.phoneNumber) {
-            const num = String(found.phoneNumber).replace(/[^0-9]/g, '');
-            if (num) return `${num}@s.whatsapp.net`;
+        if (found) {
+            const realCandidate =
+                (found.jid && !found.jid.endsWith('@lid') && found.jid) ||
+                (found.pn && !found.pn.endsWith('@lid') && found.pn) ||
+                (found.phoneNumber && `${normalizeDigits(found.phoneNumber)}@s.whatsapp.net`) ||
+                (found.id && !found.id.endsWith('@lid') && found.id);
+            if (realCandidate) {
+                rememberLidPnMapping(rawJid, realCandidate);
+                return realCandidate;
+            }
+        }
+    }
+
+    // 4. Store de contactos si existe
+    const contacts = sock.store?.contacts || {};
+    for (const [key, contact] of Object.entries(contacts)) {
+        const cLid = normalizeId(contact?.lid);
+        if (normalizeId(key) === cleanTarget || cLid === cleanTarget) {
+            const cand = contact?.jid || contact?.id || key;
+            if (cand && !String(cand).endsWith('@lid')) {
+                rememberLidPnMapping(rawJid, cand);
+                return cand;
+            }
         }
     }
 
@@ -107,7 +211,6 @@ function formatTimeNow() {
     });
 }
 
-// Desenvuelve contenedores comunes de Baileys (efímeros, viewOnce, editados, etc.)
 function unwrapMessage(msg) {
     let current = msg;
     const wrappers = [
@@ -136,33 +239,40 @@ function unwrapMessage(msg) {
     return current || {};
 }
 
+function replaceMentionsWithPhones(text) {
+    if (!text) return text;
+    return text.replace(/@(\d{7,20})/g, (match, idDigits) => {
+        const mapped = lidToPnMap.get(`${idDigits}@lid`) || lidToPnMap.get(idDigits);
+        if (mapped) return `@+${mapped}`;
+        return match;
+    });
+}
+
 function getMessageDescription(m) {
     const rawMsg = m.message || {};
     const msg = unwrapMessage(rawMsg);
     const keys = Object.keys(msg).filter((k) => k !== 'messageContextInfo' && k !== 'senderKeyDistributionMessage');
     const msgType = keys[0] || Object.keys(msg)[0] || '';
 
-    // Reacciones
     if (msg.reactionMessage) {
         const emoji = msg.reactionMessage.text || '❌ (sin emoji)';
         return `[${emoji}]`;
     }
 
-    // Encuestas
     if (msg.pollCreationMessage || msg.pollCreationMessageV2 || msg.pollCreationMessageV3) {
         const poll = msg.pollCreationMessage || msg.pollCreationMessageV2 || msg.pollCreationMessageV3;
         return `[📊 ENCUESTA: ${poll.name || 'Sin título'}]`;
     }
 
-    // Texto plano, extendido o editado
-    const text =
+    const rawText =
         msg.conversation ||
         msg.extendedTextMessage?.text ||
         msg.protocolMessage?.editedMessage?.conversation ||
         msg.protocolMessage?.editedMessage?.extendedTextMessage?.text ||
         '';
 
-    if (text) {
+    if (rawText) {
+        const text = replaceMentionsWithPhones(rawText);
         const quoted = msg.extendedTextMessage?.contextInfo?.quotedMessage;
         if (quoted) {
             const quotedUnwrapped = unwrapMessage(quoted);
@@ -175,19 +285,18 @@ function getMessageDescription(m) {
                 (quotedUnwrapped.audioMessage ? 'Audio' : '') ||
                 '';
             if (quotedText) {
-                return `${text} (↩️ respondiendo a: "${quotedText.slice(0, 45)}")`;
+                return `${text} (↩️ respondiendo a: "${replaceMentionsWithPhones(quotedText).slice(0, 45)}")`;
             }
         }
         return text;
     }
 
-    // Multimedia con o sin caption
     if (msg.imageMessage) {
-        const cap = msg.imageMessage.caption ? ` — "${msg.imageMessage.caption}"` : '';
+        const cap = msg.imageMessage.caption ? ` — "${replaceMentionsWithPhones(msg.imageMessage.caption)}"` : '';
         return `[📷 IMAGEN${cap}]`;
     }
     if (msg.videoMessage) {
-        const cap = msg.videoMessage.caption ? ` — "${msg.videoMessage.caption}"` : '';
+        const cap = msg.videoMessage.caption ? ` — "${replaceMentionsWithPhones(msg.videoMessage.caption)}"` : '';
         const mode = msg.videoMessage.gifPlayback ? 'GIF' : 'VIDEO';
         return `[🎥 ${mode}${cap}]`;
     }
@@ -203,7 +312,7 @@ function getMessageDescription(m) {
     }
     if (msg.documentMessage) {
         const name = msg.documentMessage.fileName || 'archivo';
-        const cap = msg.documentMessage.caption ? ` — "${msg.documentMessage.caption}"` : '';
+        const cap = msg.documentMessage.caption ? ` — "${replaceMentionsWithPhones(msg.documentMessage.caption)}"` : '';
         return `[📄 DOCUMENTO: ${name}${cap}]`;
     }
     if (msg.contactMessage) {
@@ -260,7 +369,7 @@ function resolveSenderName(sock, m, isFromMe, senderJid, remoteJid, userKey, sen
     if (chatName) return chatName;
 
     if (isLidOrChannelJid(senderJid) || isLidOrChannelJid(remoteJid)) {
-        return 'Sin nombre (ID/Canal)';
+        return 'Sin nombre (LID/Canal)';
     }
 
     return senderNumber && senderNumber !== 'Desconocido' ? `Sin nombre (${senderNumber})` : 'Sin Nombre';
@@ -302,9 +411,7 @@ function validarNumeroVinculacion(rawInput) {
                 motivo: 'El número no corresponde a un formato telefónico válido (revisa el código de país y el número).'
             };
         }
-    } catch {
-        // Si awesome-phonenumber falla internamente, validamos con longitud y dígitos ya comprobados
-    }
+    } catch {}
 
     return { valido: true, numero: texto };
 }
@@ -371,13 +478,15 @@ async function startBot() {
 
     sock.ev.on('creds.update', saveCreds);
 
-    // Captura nombres desde eventos de contactos y chats para reforzar chats privados
     sock.ev.on('contacts.upsert', (contacts) => {
         for (const c of contacts || []) {
             const name = (c.notify || c.name || c.verifiedName || '').trim();
             if (c.id && name) {
                 pushNameCache.set(c.id, name);
                 pushNameCache.set(formatInternationalNumber(c.id), name);
+            }
+            if (c.lid && (c.id || c.phoneNumber)) {
+                rememberLidPnMapping(c.lid, c.phoneNumber || c.id);
             }
         }
     });
@@ -389,6 +498,14 @@ async function startBot() {
                 pushNameCache.set(chat.id, name);
             }
         }
+    });
+
+    sock.ev.on('group-participants.update', async (ev) => {
+        try {
+            if (!ev?.id) return;
+            const meta = await sock.groupMetadata(ev.id);
+            indexGroupParticipants(meta);
+        } catch {}
     });
 
     sock.ev.on('connection.update', (update) => {
@@ -413,7 +530,6 @@ async function startBot() {
         }
     });
 
-    // --- MANEJADOR DE MENSAJES ENTRANTES ---
     sock.ev.on('messages.upsert', async (chatUpdate) => {
         try {
             const m = chatUpdate.messages[0];
@@ -430,6 +546,7 @@ async function startBot() {
                 try {
                     groupMeta = await sock.groupMetadata(remoteJid);
                     groupName = groupMeta?.subject || remoteJid;
+                    indexGroupParticipants(groupMeta);
                 } catch {
                     groupName = remoteJid;
                 }

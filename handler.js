@@ -1,5 +1,6 @@
 const { isOwner } = require('./owners.js');
 const { estaRegistrado } = require('./lib/registro');
+const { cobrarComando } = require('./lib/precios');
 const { BOT_SIGNATURE } = require('./config/botSignature');
 const fs = require('fs');
 const path = require('path');
@@ -15,6 +16,8 @@ global.db = global.db || { chats: {}, users: {} };
 
 const COMANDOS_SIN_REGISTRO = ['reg', 'registrar', 'registro'];
 const COMANDOS_DESBAN = ['unbanchat', 'desbanchat', 'unbanuser', 'desbanuser'];
+const AVISO_COBRO_CD = 5 * 60 * 1000; // 5 minutos
+const ultimoAvisoCobro = global._ultimoAvisoCobro || (global._ultimoAvisoCobro = new Map());
 
 const commands = new Map();
 const passiveListeners = [];
@@ -125,7 +128,7 @@ const handler = async (sock, chatUpdate) => {
             : '';
         const esComandoDesban = COMANDOS_DESBAN.includes(previewCmd);
 
-        if (!userIsOwner && (chatBanned || userBanned) && !(userIsOwner && esComandoDesban)) {
+        if (!userIsOwner && (chatBanned || userBanned) && !esComandoDesban) {
             return;
         }
 
@@ -277,10 +280,68 @@ const handler = async (sock, chatUpdate) => {
             );
         }
 
+        const cobro = await cobrarComando(m.sender, commandName, sock, {
+            isOwner: userIsOwner,
+            formatSignature: BOT_SIGNATURE
+        });
+
+        if (!cobro.ok) {
+            if (cobro.mensaje) {
+                return await sock.sendMessage(m.chat, { text: cobro.mensaje }, { quoted: m });
+            }
+            return await m.reply(`*[❗] No se pudo procesar el cobro de *.${commandName}*.${BOT_SIGNATURE}`);
+        }
+
+        const ahora = Date.now();
+        const prevAviso = ultimoAvisoCobro.get(m.sender) || 0;
+        if (cobro.cobrado > 0 && cobro.recibo && ahora - prevAviso >= AVISO_COBRO_CD) {
+            ultimoAvisoCobro.set(m.sender, ahora);
+            await sock.sendMessage(m.chat, { text: cobro.recibo }, { quoted: m }).catch((err) => {
+                console.error('[COBRO RECIBO] Error enviando recibo:', err.message);
+            });
+        }
+
+        let groupMetadata = null;
+        let isAdmin = false;
+        let isBotAdmin = false;
+        if (m.chat && m.chat.endsWith('@g.us')) {
+            try {
+                groupMetadata = await sock.groupMetadata(m.chat);
+                const botNum = (sock.user?.id || sock.user?.jid || '').split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
+                const participants = groupMetadata?.participants || [];
+                isAdmin = participants.some((p) => {
+                    const rol = p.admin === 'admin' || p.admin === 'superadmin';
+                    const pNum = (p.id || p.jid || '').split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
+                    return rol && (p.id === m.sender || p.jid === m.sender || (senderNumber && pNum === senderNumber));
+                });
+                isBotAdmin = participants.some((p) => {
+                    const rol = p.admin === 'admin' || p.admin === 'superadmin';
+                    const pNum = (p.id || p.jid || '').split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
+                    return rol && botNum && pNum === botNum;
+                });
+            } catch {}
+        }
+
         if (typeof command.run === 'function') {
-            await command.run(sock, senderNumber, m, args, { isOwner: userIsOwner, commandName, conn: sock });
+            await command.run(sock, senderNumber, m, args, {
+                isOwner: userIsOwner,
+                commandName,
+                conn: sock,
+                isAdmin,
+                isBotAdmin,
+                groupMetadata
+            });
         } else if (typeof command === 'function') {
-            await command(m, { conn: sock, usedPrefix: prefix, command: commandName, args, isOwner: userIsOwner });
+            await command(m, {
+                conn: sock,
+                usedPrefix: prefix,
+                command: commandName,
+                args,
+                isOwner: userIsOwner,
+                isAdmin,
+                isBotAdmin,
+                groupMetadata
+            });
         }
     } catch (error) {
         console.error('[ERROR] Error general en handler:', error);

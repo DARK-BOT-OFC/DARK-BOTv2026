@@ -73,7 +73,7 @@ const execFilePromise = promisify(execFile);
 
 const MAX_SEG = 15;
 const MAX_BYTES_STICKER = 1024 * 1024;
-const MIN_AUDIO_BYTES = 1024;
+const MIN_AUDIO_BYTES = 3072;
 const MIME_OPUS = 'audio/ogg; codecs=opus';
 const MAX_INPUT_BYTES = 16 * 1024 * 1024;
 const FFMPEG_TIMEOUT_MS = 60000;
@@ -90,12 +90,15 @@ const COMANDOS_AUDIO_PERSONALIZADO = new Set([
 ]);
 
 const VARIANTES = [
-    { lossless: 1, calidad: 50, fps: 8 },
-    { lossless: 0, calidad: 60, fps: 8 },
-    { lossless: 0, calidad: 40, fps: 6 }
+    { lossless: 1, calidad: 50, fps: 8, seg: MAX_SEG },
+    { lossless: 0, calidad: 60, fps: 8, seg: MAX_SEG },
+    { lossless: 0, calidad: 40, fps: 6, seg: MAX_SEG },
+    { lossless: 0, calidad: 25, fps: 5, seg: 10 },
+    { lossless: 0, calidad: 15, fps: 4, seg: 8 }
 ];
 
-const PAD_FILTER = 'scale=512:512:flags=lanczos,format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000';
+const PAD_FILTER = 'scale=512:512:force_original_aspect_ratio=increase:flags=lanczos,crop=512:512,format=rgba';
+
 
 // ===== ffmpeg / ffprobe =====
 // La detección se repite al usar el comando: si ffmpeg se instala con el bot
@@ -241,14 +244,18 @@ async function tieneAudio(filePath) {
 /** Audio → Opus mono 48 kHz, autocortado a máx. 15 s. Devuelve la duración en segundos (0 = vacío). */
 async function audioAOpus(inputPath, outputPath) {
     await runFfmpeg([
+        '-fflags', '+genpts',
         '-i', inputPath,
+        '-map', '0:a:0',
         '-vn',
         '-t', String(MAX_SEG),
+        '-af', 'aresample=48000,aformat=sample_fmts=s16:channel_layouts=mono',
         '-c:a', 'libopus',
         '-b:a', '48k',
         '-ac', '1',
         '-ar', '48000',
         '-application', 'voip',
+        '-avoid_negative_ts', 'make_zero',
         '-f', 'ogg',
         outputPath
     ]);
@@ -266,15 +273,15 @@ async function audioAOpus(inputPath, outputPath) {
 
     return Math.max(1, Math.min(MAX_SEG, Math.round(segundos)));
 }
-
 /** Video/GIF → WebP animado (autocortado a máx. 15 s), reintentando variantes hasta caber en 1 MB. */
 async function webpAnimado(inputPath, outputPath, segundos) {
     const duracion = Math.max(1, Math.min(MAX_SEG, Number(segundos) || MAX_SEG));
     for (const variante of VARIANTES) {
+        const tramo = Math.max(1, Math.min(duracion, Number(variante.seg) || duracion));
         try {
             await runFfmpeg([
                 '-i', inputPath,
-                '-t', String(duracion),
+                '-t', String(tramo),
                 '-vf', `fps=${variante.fps},${PAD_FILTER}`,
                 '-c:v', 'libwebp',
                 '-lossless', String(variante.lossless),
@@ -295,7 +302,6 @@ async function webpAnimado(inputPath, outputPath, segundos) {
     }
     return false;
 }
-
 /** Imagen fija/sticker → WebP "animado quieto" (WhatsApp reproduce el audio al tocarlo). */
 async function webpQuieto(inputPath, outputPath, segundos) {
     const duracion = Math.max(1, Math.min(MAX_SEG, Number(segundos) || MAX_SEG));

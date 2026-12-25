@@ -60,6 +60,12 @@ let handler = async (m, { conn, usedPrefix, command, args, isOwner }) => {
         cmdLower.includes('viewonce')
     ) {
         type = 'antiver';
+    } else if (
+        cmdLower.includes('antiafk') ||
+        cmdLower.includes('fantasmas') ||
+        cmdLower.includes('inactivos')
+    ) {
+        type = 'antiafk';
     } else {
         type = (args[0] || '').toLowerCase();
     }
@@ -68,6 +74,7 @@ let handler = async (m, { conn, usedPrefix, command, args, isOwner }) => {
     if (type === 'antienlaces' || type === 'antilinks') type = 'antilink';
     if (type === 'nsfw') type = 'antiporno';
     if (type === 'antiviewonce' || type === 'viewonce') type = 'antiver';
+    if (type === 'afk' || type === 'fantasmas' || type === 'inactivos') type = 'antiafk';
 
     global.db = global.db || { chats: {}, users: {} };
     global.db.chats = global.db.chats || {};
@@ -83,7 +90,8 @@ let handler = async (m, { conn, usedPrefix, command, args, isOwner }) => {
         simi: 'Chatbot Simi',
         audios: 'Audios Automáticos',
         antiporno: 'Anti-Pornografía / NSFW',
-        antiver: 'Anti-ViewOnce (Automático)'
+        antiver: 'Anti-ViewOnce (Automático)',
+        antiafk: 'Anti-AFK / Fantasmas'
     };
 
     if (!options[type]) {
@@ -94,8 +102,10 @@ let handler = async (m, { conn, usedPrefix, command, args, isOwner }) => {
                     `*[❗] Por favor especifica una función válida.*\nEjemplos:\n` +
                     `• ${usedPrefix}on antiver\n` +
                     `• ${usedPrefix}off antiver\n` +
-                    `• ${usedPrefix}enable antiver\n` +
-                    `• ${usedPrefix}disable antiver`
+                    `• ${usedPrefix}on antiafk\n` +
+                    `• ${usedPrefix}off antiafk\n` +
+                    `• ${usedPrefix}enable antiafk\n` +
+                    `• ${usedPrefix}disable antiafk`
             },
             { quoted: m }
         );
@@ -121,7 +131,9 @@ let handler = async (m, { conn, usedPrefix, command, args, isOwner }) => {
 
 handler.help = [
     'on antiver', 'off antiver',
+    'on antiafk', 'off antiafk',
     'enable antiver', 'disable antiver',
+    'enable antiafk', 'disable antiafk',
     'enable autosticker', 'disable autosticker',
     'enable bienvenida', 'disable bienvenida',
     'enable antilink', 'disable antilink',
@@ -140,7 +152,9 @@ handler.command = [
     'enableantiporno', 'disableantiporno',
     'enablensfw', 'disablensfw',
     'enableantiver', 'disableantiver',
-    'onantiver', 'offantiver'
+    'onantiver', 'offantiver',
+    'enableantiafk', 'disableantiafk',
+    'onantiafk', 'offantiafk'
 ];
 
 module.exports = handler;

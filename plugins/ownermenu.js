@@ -126,6 +126,14 @@ module.exports = {
 • 🔄 \`${prefix}restart\` ➔ Reiniciar bot
 • 🎮 \`${prefix}listgrupos\` ➔ Remoto
 
+💰 *Economía y Tarifas (USDT):*
+• ➕ \`${prefix}addusdt <monto>\` ➔ Sumar USDT (responde/menciona)
+• ➖ \`${prefix}removeusdt <monto>\` ➔ Restar USDT (responde/menciona)
+• 💲 \`${prefix}addcobro <cmd> <monto>\` ➔ Cobrar cmd y alias
+• 🛠️ \`${prefix}settarifa <cmd> <monto>\` ➔ Editar tarifa (0 = gratis)
+• 🗑️ \`${prefix}quitacobro <cmd>\` ➔ Quitar cobro
+• 📋 \`${prefix}listacobro\` ➔ Ver claves en precios.json
+
 📌 *Configuración de grupos:*
 • 🛡️ \`${prefix}grupomenu\` ➔ Panel de grupos
 • 🔗 \`${prefix}grupos\` ➔ Grupos del bot

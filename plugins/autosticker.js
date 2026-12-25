@@ -7,7 +7,7 @@ const os = require('os')
 const { promisify } = require('util')
 
 const execAsync = promisify(exec)
-const MAX_SECONDS = 10
+const MAX_SECONDS = 15
 const VIDEO_INITIAL_DELAY_MS = 2000
 const VIDEO_RETRY_DELAY_MS = 3000
 
@@ -120,7 +120,7 @@ async function toWebpDirect(inputBuffer, isVideo = false) {
   try {
     await fs.promises.writeFile(inputPath, inputBuffer)
     const cmd = isVideo
-      ? `ffmpeg -y -i "${inputPath}" -t 8 -vf "scale=512:512:force_original_aspect_ratio=increase:flags=lanczos,crop=512:512,format=rgba,fps=10,setsar=1" -c:v libwebp -lossless 0 -q:v 35 -loop 0 -an -vsync 0 -fs 850000 "${outputPath}"`
+      ? `ffmpeg -y -i "${inputPath}" -t 8 -vf "scale=512:512:force_original_aspect_ratio=increase:flags=lanczos,crop=512:512,format=rgba,fps=20,setsar=1" -c:v libwebp -lossless 0 -q:v 35 -loop 0 -an -vsync 0 -fs 950000 "${outputPath}"`
       : `ffmpeg -y -i "${inputPath}" -vf "scale=512:512:force_original_aspect_ratio=increase:flags=lanczos,crop=512:512,format=rgba,setsar=1" -c:v libwebp -lossless 0 -q:v 75 -an "${outputPath}"`
     await execAsync(cmd)
 

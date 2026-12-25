@@ -6,7 +6,7 @@ const os = require('os')
 const { promisify } = require('util')
 
 const execAsync = promisify(exec)
-const MAX_SECONDS = 10
+const MAX_SECONDS = 15
 
 const sendTextReply = async (conn, chatId, text, quoted) => {
   if (typeof conn.reply === 'function') {
@@ -182,7 +182,8 @@ async function renderTextOverImage(baseImageBuffer, text) {
     if (inPath) await fs.promises.unlink(inPath).catch(() => {})
     if (!fs.existsSync(outPath)) return null
     return await fs.promises.readFile(outPath)
-  } catch {
+  } catch (err) {
+    console.error('[RENDER TEXT ERROR]:', err)
     const fallbackOut = path.join(tmpDir, `st_fb_${id}.png`)
     await execAsync(
       `ffmpeg -y -f lavfi -i color=c=#1e293b:s=512x512:d=1 -frames:v 1 "${fallbackOut}"`
@@ -198,6 +199,27 @@ async function renderTextOverImage(baseImageBuffer, text) {
   }
 }
 
+async function trimVideoBuffer(inputBuffer, maxSeconds = MAX_SECONDS) {
+  const tmpDir = os.tmpdir()
+  const id = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+  const inPath = path.join(tmpDir, `trim_in_${id}.mp4`)
+  const outPath = path.join(tmpDir, `trim_out_${id}.mp4`)
+
+  try {
+    await fs.promises.writeFile(inPath, inputBuffer)
+    await execAsync(
+      `ffmpeg -y -i "${inPath}" -t ${maxSeconds} -c:v libx264 -preset ultrafast -crf 28 -an "${outPath}"`
+    )
+    if (!fs.existsSync(outPath)) return inputBuffer
+    return await fs.promises.readFile(outPath)
+  } catch {
+    return inputBuffer
+  } finally {
+    await fs.promises.unlink(inPath).catch(() => {})
+    await fs.promises.unlink(outPath).catch(() => {})
+  }
+}
+
 async function toWebpDirect(inputBuffer, isVideo = false) {
   const tmpDir = os.tmpdir()
   const id = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
@@ -208,7 +230,7 @@ async function toWebpDirect(inputBuffer, isVideo = false) {
   try {
     await fs.promises.writeFile(inputPath, inputBuffer)
     const cmd = isVideo
-      ? `ffmpeg -y -i "${inputPath}" -t 8 -vf "scale=512:512:force_original_aspect_ratio=increase:flags=lanczos,crop=512:512,format=rgba,fps=10,setsar=1" -c:v libwebp -lossless 0 -q:v 35 -loop 0 -an -vsync 0 -fs 850000 "${outputPath}"`
+      ? `ffmpeg -y -i "${inputPath}" -t ${MAX_SECONDS} -vf "scale=512:512:force_original_aspect_ratio=increase:flags=lanczos,crop=512:512,format=rgba,fps=10,setsar=1" -c:v libwebp -lossless 0 -q:v 35 -loop 0 -an -vsync 0 -fs 850000 "${outputPath}"`
       : `ffmpeg -y -i "${inputPath}" -vf "scale=512:512:force_original_aspect_ratio=increase:flags=lanczos,crop=512:512,format=rgba,setsar=1" -c:v libwebp -lossless 0 -q:v 75 -an "${outputPath}"`
     await execAsync(cmd)
     if (!fs.existsSync(outputPath)) return null
@@ -226,19 +248,18 @@ const buildStickerGuideBox = (usedPrefix, command) => {
 ━━━━━━━━━━━━━━━
 
 📌 *¿Cómo usarlo?*
-Responde a una *imagen*, *vídeo* (≤10s), *sticker* o escribe *texto*.
+Responde a una *imagen*, *vídeo* (≤15s), *sticker* o escribe *texto*.
 
 🖼️ *Foto / Vídeo / WebP*
 • ${p}${cmd} *(respondiendo al archivo)*
 • ${p}${cmd} <url_imagen>
 
-✍️ *Texto + Imagen*
-• ${p}${cmd} hola mundo
-• ${p}${cmd} gato sorprendido
+✍️ *Texto sobre imagen / sticker*
+• ${p}${cmd} tu texto *(respondiendo a foto o sticker)*
+• ${p}${cmd} hola mundo *(sin responder)*
 
 ━━━━━━━━━━━━━━━`
 }
-
 
 let handler = async (m, { conn, args, usedPrefix, command }) => {
   let stiker = false
@@ -252,21 +273,19 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
 
     if (hasQuotedMedia || hasDirectMedia) {
       const isVid = /video/g.test(mime)
-      if (isVid) {
-        const videoSeconds = q.msg?.seconds || q.seconds || 0
-        if (videoSeconds > MAX_SECONDS) {
-          return await sendTextReply(
-            conn,
-            m.chat,
-            `⚠️ *_El vídeo debe ser de ${MAX_SECONDS} segundos o menos._*`,
-            m
-          )
-        }
-      }
-
-      const img = await q.download?.()
+      let img = await q.download?.()
       if (!img) {
         return await sendTextReply(conn, m.chat, buildStickerGuideBox(usedPrefix, command), m)
+      }
+
+      if (isVid) {
+        img = await trimVideoBuffer(img, MAX_SECONDS)
+      } else if (textInput) {
+        // Imagen o sticker respondido/directo + texto encima
+        const composedImg = await renderTextOverImage(img, textInput)
+        if (Buffer.isBuffer(composedImg) && composedImg.length > 0) {
+          img = composedImg
+        }
       }
 
       try {

@@ -22,10 +22,11 @@ function getConfigStatus(chatId) {
         return {
             bienvenida: Boolean(chat.welcome),
             antilink: Boolean(chat.antilink),
-            antiver: Boolean(chat.antiver)
+            antiver: Boolean(chat.antiver),
+            antiafk: Boolean(chat.antiafk)
         };
     } catch (_) {
-        return { bienvenida: false, antilink: false, antiver: false };
+        return { bienvenida: false, antilink: false, antiver: false, antiafk: false };
     }
 }
 
@@ -134,6 +135,8 @@ module.exports = {
   ↳ *Estado:* ${formatEstado(status.antilink)}
 • *Antiver:* ${prefix}on/off antiver
   ↳ *Estado:* ${formatEstado(status.antiver)}
+• *Anti-AFK:* ${prefix}on/off antiafk
+  ↳ *Estado:* ${formatEstado(status.antiafk)}
 
 🛠️ *MODERACIÓN Y CONTROL*
 • 👑 *${prefix}promote @usuario* ➔ Dar admin
@@ -143,6 +146,7 @@ module.exports = {
 • 👢 *${prefix}kick @usuario* ➔ Expulsar usuario
 
 📋 *INFORMACIÓN Y UTILIDADES*
+• 👻 *${prefix}afk* ➔ Lista de inactivos / fantasmas
 • ℹ️ *${prefix}infogrupo* ➔ Info del grupo
 • 🔗 *${prefix}link* ➔ Enlace del grupo
 • 🔓 *${prefix}antiver* ➔ Ver mensaje único citado
